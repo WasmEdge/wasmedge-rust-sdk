@@ -41,7 +41,8 @@ test-wasm/                                   guest module for tests; excluded fr
 The downloaded runtime version is pinned by `WASMEDGE_RELEASE_VERSION` (build.rs:12) plus a sha256 table
 `REMOTE_ARCHIVES` (build.rs:14); workflows pin the same value in `WASMEDGE_VERSION`. Bumping the runtime means
 updating the constant, every sha, the workflow envs, and the pregenerated bindings together — build once on
-Linux against the new runtime and copy `target/debug/build/wasmedge-sys-*/out/wasmedge.rs` over
+Linux against the new runtime and copy the `wasmedge.rs` file reported by the build script's
+`generating bindgen header` message over
 `crates/wasmedge-sys/bindings/wasmedge.rs`.
 
 Feature meanings: `standalone` = download at build time (system search is skipped), `static` = link

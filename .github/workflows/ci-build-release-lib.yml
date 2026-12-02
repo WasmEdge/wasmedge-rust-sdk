@@ -73,9 +73,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          shopt -s globstar nullglob
+          bindings=(target/debug/build/wasmedge-sys*/**/out/wasmedge.rs)
+          if (( ${#bindings[@]} == 0 )); then
+            echo "::error::No generated wasmedge-sys bindings found under target/debug/build"
+            exit 1
+          fi
           cp crates/wasmedge-sys/bindings/wasmedge.rs /tmp/pregenerated.rs
           rustfmt --edition 2021 /tmp/pregenerated.rs
-          for generated in target/debug/build/wasmedge-sys-*/out/wasmedge.rs; do
+          for generated in "${bindings[@]}"; do
             cp "${generated}" /tmp/generated.rs
             rustfmt --edition 2021 /tmp/generated.rs
             diff -u /tmp/pregenerated.rs /tmp/generated.rs
