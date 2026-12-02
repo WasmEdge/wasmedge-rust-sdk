@@ -44,11 +44,32 @@ wasi_nn = ["wasmedge-sys/wasi_nn"]
 wasmedge_process = ["wasmedge-sys/wasmedge_process"]
 
 [dev-dependencies]
+tempfile = "3"
 tokio = { version = "1", features = ["full"] }
+
+[[example]]
+name = "aot"
+required-features = ["aot"]
+
+[[example]]
+name = "async_host_function"
+required-features = ["async"]
+
+[[example]]
+name = "async_wasi"
+required-features = ["async"]
 
 [[example]]
 name = "run_wasm"
 path = "examples/run_wasm.rs"
+
+[[example]]
+name = "wasi_nn_ggml"
+required-features = ["wasi_nn"]
+
+[[example]]
+name = "wasi_nn_image"
+required-features = ["wasi_nn"]
 
 [package.metadata.docs.rs]
 features = ["aot", "wasi_crypto", "wasi_nn", "wasmedge_process", "ffi"]

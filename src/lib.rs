@@ -17,7 +17,7 @@
 //! - [WasmEdge Docs](https://wasmedge.org/docs/)
 //! - [WasmEdge GitHub Page](https://github.com/WasmEdge/WasmEdge)
 //! - [WasmEdge Rust SDK GitHub Page](https://github.com/WasmEdge/wasmedge-rust-sdk)
-//! - [WasmEdge Rust SDK Examples](https://github.com/second-state/wasmedge-rustsdk-examples)
+//! - [WasmEdge Rust SDK Examples](https://github.com/WasmEdge/wasmedge-rust-sdk/tree/main/examples)
 //!
 //! ## Get Started
 //!
@@ -84,7 +84,8 @@
 //!
 //! ## Examples
 //!
-//! The [Examples of WasmEdge RustSDK](https://github.com/second-state/wasmedge-rustsdk-examples) repo contains a number of examples that demonstrate how to use the WasmEdge Rust SDK.
+//! The [example index](https://github.com/WasmEdge/wasmedge-rust-sdk/tree/main/examples)
+//! includes commands for calling guest exports, providing host functions, and running WASI commands.
 //!
 //! ## Contributing
 //!

@@ -236,5 +236,5 @@ fn main() {
 ```
 
 ## More Examples
-[second-state/wasmedge-rustsdk-examples (github.com)](https://github.com/second-state/wasmedge-rustsdk-examples) 
-These examples show how the usage before SDK 0.14.0 has changed to adapt to the 0.14.0 version.
+
+See the [SDK examples](../examples/README.md) for runnable examples using the current API.
