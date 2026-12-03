@@ -73,9 +73,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          shopt -s globstar nullglob
+          bindings=(target/debug/build/wasmedge-sys*/**/out/wasmedge.rs)
+          if (( ${#bindings[@]} == 0 )); then
+            echo "::error::No generated wasmedge-sys bindings found under target/debug/build"
+            exit 1
+          fi
           cp crates/wasmedge-sys/bindings/wasmedge.rs /tmp/pregenerated.rs
           rustfmt --edition 2021 /tmp/pregenerated.rs
-          for generated in target/debug/build/wasmedge-sys-*/out/wasmedge.rs; do
+          for generated in "${bindings[@]}"; do
             cp "${generated}" /tmp/generated.rs
             rustfmt --edition 2021 /tmp/generated.rs
             diff -u /tmp/pregenerated.rs /tmp/generated.rs
@@ -97,6 +103,20 @@ jobs:
         run: |
           export LD_LIBRARY_PATH="/github/home/.wasmedge/lib"
           cargo test --workspace --locked --features aot,async,wasmedge_process,ffi -- --nocapture --test-threads=1 --skip test_vmbuilder
+
+      - name: Run SDK examples
+        env:
+          LD_LIBRARY_PATH: /github/home/.wasmedge/lib
+        run: |
+          for example in host_function link_modules linear_memory aot async_host_function; do
+            cargo run --locked --features aot,async --example "$example"
+          done
+          rustc --edition 2021 --target wasm32-wasip1 examples/guests/wasi_command.rs -o target/wasi-command.wasm
+          for example in wasi_command async_wasi; do
+            cargo run --locked --example "$example" -- target/wasi-command.wasm
+          done
+          cargo build --release --manifest-path examples/guests/socket_addr/Cargo.toml --target wasm32-wasip1 --target-dir target/guests
+          cargo run --locked --example async_wasi -- target/guests/wasm32-wasip1/release/socket-addr.wasm
 
   build_macos:
     name: macOS arm64

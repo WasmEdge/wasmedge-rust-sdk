@@ -8,7 +8,7 @@ WasmEdge Rust SDK provides idiomatic [Rust](https://www.rust-lang.org/) language
 - [WasmEdge Docs](https://wasmedge.org/docs/)
 - [WasmEdge GitHub Page](https://github.com/WasmEdge/WasmEdge)
 - [WasmEdge Rust SDK GitHub Page](https://github.com/WasmEdge/wasmedge-rust-sdk)
-- [WasmEdge Rust SDK Examples](https://github.com/second-state/wasmedge-rustsdk-examples)
+- [WasmEdge Rust SDK Examples](examples/README.md)
 
 ## Quick Start
 
@@ -107,7 +107,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-For more examples, see the [WasmEdge Rust SDK Examples](https://github.com/second-state/wasmedge-rustsdk-examples) repository.
+Try the [runnable SDK examples](examples/README.md) from this checkout.
 
 ## Installation
 
@@ -340,7 +340,7 @@ WebAssembly supports the following primitive types that can be used as function 
 | `f32`     | `f32`     | 32-bit float |
 | `f64`     | `f64`     | 64-bit float |
 
-For more complex data types (strings, arrays, structs), you'll need to use WebAssembly linear memory. See the [WasmEdge Rust SDK Examples](https://github.com/second-state/wasmedge-rustsdk-examples) for advanced usage patterns.
+For more complex data types (strings, arrays, structs), you'll need to use WebAssembly linear memory. The [linear memory example](examples/linear_memory.rs) shows how the host and guest exchange bytes.
 
 ## WASM Calling Host Functions
 
@@ -473,7 +473,7 @@ Here's an example WASM module that imports and uses host functions:
 
 ## Examples
 
-The [Examples of WasmEdge RustSDK](https://github.com/second-state/wasmedge-rustsdk-examples) repo contains a number of examples that demonstrate how to use the WasmEdge Rust SDK.
+See the [example index](examples/README.md) for commands, platform requirements, and guest source code.
 
 ## Contributing
 
