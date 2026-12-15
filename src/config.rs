@@ -112,6 +112,7 @@ impl ConfigBuilder {
         }
         if let Some(runtim_config) = self.runtime_config {
             inner.set_max_memory_pages(runtim_config.max_memory_pages);
+            inner.set_max_stack_size(runtim_config.max_stack_size);
             inner.allow_afunix(runtim_config.allow_afunix);
         }
 
@@ -164,6 +165,11 @@ impl Config {
     /// Returns the number of the memory pages available.
     pub fn max_memory_pages(&self) -> u32 {
         self.inner.get_max_memory_pages()
+    }
+
+    /// Returns the stack size limit in bytes, where 0 selects the engine default.
+    pub fn max_stack_size(&self) -> u64 {
+        self.inner.get_max_stack_size()
     }
 
     /// Checks if the ImportExportMutGlobals option turns on or not.
@@ -946,10 +952,13 @@ impl Default for CompilerConfigOptions {
 ///   [Executor](crate::Executor).
 ///
 /// - `allow_afunix` allows the use of `AF_UNIX` sockets in the WASI socket implementation.
+///
+/// - `max_stack_size` limits the bytes of stack that one execution may use.
 #[derive(Debug, Clone, Copy)]
 pub struct RuntimeConfigOptions {
     max_memory_pages: u32,
     allow_afunix: bool,
+    max_stack_size: u64,
 }
 impl RuntimeConfigOptions {
     /// Creates a new instance of [RuntimeConfigOptions].
@@ -957,10 +966,12 @@ impl RuntimeConfigOptions {
     /// The default options are:
     /// * max_memory_pages: 65536,
     /// * allow_afunix: false,
+    /// * max_stack_size: 0, the engine default,
     pub fn new() -> Self {
         Self {
             max_memory_pages: 65536,
             allow_afunix: false,
+            max_stack_size: 0,
         }
     }
 
@@ -984,6 +995,23 @@ impl RuntimeConfigOptions {
     pub fn allow_afunix(self, enable: bool) -> Self {
         Self {
             allow_afunix: enable,
+            ..self
+        }
+    }
+
+    /// Limits the bytes of stack that one execution may use; going past the limit traps with
+    /// [CallStackExhausted](wasmedge_types::error::CoreExecutionError::CallStackExhausted). By
+    /// default, the limit is 0, which selects the engine default: 8 MiB in the interpreter, which
+    /// counts its own value stack and frames, and 512 KiB of native stack for AOT-compiled code.
+    /// [u64::MAX] removes the limit, but then async calls fail: they run on a stack of their own
+    /// that has to hold the whole limit, since WasmEdge cannot tell where that stack ends.
+    ///
+    /// # Argument
+    ///
+    /// - `size` specifies the stack size limit in bytes, or 0 for the engine default.
+    pub fn max_stack_size(self, size: u64) -> Self {
+        Self {
+            max_stack_size: size,
             ..self
         }
     }
@@ -1088,6 +1116,7 @@ mod proposal_tests {
 
         assert_eq!(config.run_mode(), RunMode::Interpreter);
         assert_eq!(config.max_memory_pages(), 65536);
+        assert_eq!(config.max_stack_size(), 0);
 
         // the built defaults must be identical to a fresh runtime configuration
         let runtime_defaults = sys::Config::create().unwrap();
@@ -1157,6 +1186,10 @@ mod proposal_tests {
         assert_eq!(
             config.allow_afunix_enabled(),
             runtime_defaults.allow_afunix_enabled()
+        );
+        assert_eq!(
+            config.max_stack_size(),
+            runtime_defaults.get_max_stack_size()
         );
     }
 
@@ -1348,7 +1381,9 @@ mod tests {
             .measure_cost(true)
             .measure_time(true);
 
-        let runtime_options = RuntimeConfigOptions::default().max_memory_pages(1024);
+        let runtime_options = RuntimeConfigOptions::default()
+            .max_memory_pages(1024)
+            .max_stack_size(1 << 20);
 
         let result = ConfigBuilder::new(common_options)
             .with_statistics_config(stat_options)
@@ -1383,6 +1418,7 @@ mod tests {
 
         // check runtime config options
         assert_eq!(config.max_memory_pages(), 1024);
+        assert_eq!(config.max_stack_size(), 1 << 20);
     }
 
     #[test]

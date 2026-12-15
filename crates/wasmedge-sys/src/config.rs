@@ -95,6 +95,8 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 /// - **Runtime**
 ///     - `allow_afunix` allows the use of `AF_UNIX` sockets in the WASI socket implementation.
 ///
+///     - `max_stack_size` limits the bytes of stack that one execution may use.
+///
 /// - **AOT Compilation**
 ///
 ///   The AOT compiler options configure the behavior about optimization level, output format, dump IR,
@@ -185,6 +187,25 @@ impl Config {
     /// Returns the number of the memory pages available.
     pub fn get_max_memory_pages(&self) -> u32 {
         unsafe { ffi::WasmEdge_ConfigureGetMaxMemoryPage(self.inner.0) as u32 }
+    }
+
+    /// Limits the bytes of stack that one execution may use; going past the limit traps with
+    /// [CallStackExhausted](wasmedge_types::error::CoreExecutionError::CallStackExhausted). By
+    /// default, the limit is 0, which selects the engine default: 8 MiB in the interpreter, which
+    /// counts its own value stack and frames, and 512 KiB of native stack for AOT-compiled code.
+    /// [u64::MAX] removes the limit, but then async calls fail: they run on a stack of their own
+    /// that has to hold the whole limit, since WasmEdge cannot tell where that stack ends.
+    ///
+    /// # Argument
+    ///
+    /// * `size` - The stack size limit in bytes, or 0 for the engine default.
+    pub fn set_max_stack_size(&mut self, size: u64) {
+        unsafe { ffi::WasmEdge_ConfigureSetMaxStackSize(self.inner.0, size) }
+    }
+
+    /// Returns the stack size limit in bytes, where 0 selects the engine default.
+    pub fn get_max_stack_size(&self) -> u64 {
+        unsafe { ffi::WasmEdge_ConfigureGetMaxStackSize(self.inner.0) }
     }
 
     /// Allows or disallows the use of `AF_UNIX` sockets in the WASI socket implementation.
@@ -977,6 +998,7 @@ mod tests {
         assert!(!config.is_instruction_counting());
         assert!(!config.is_time_measuring());
         assert_eq!(config.get_max_memory_pages(), 65536);
+        assert_eq!(config.get_max_stack_size(), 0);
         #[cfg(feature = "aot")]
         assert_eq!(
             config.get_aot_optimization_level(),
@@ -1081,6 +1103,12 @@ mod tests {
         // set maximum memory pages
         config.set_max_memory_pages(10);
         assert_eq!(config.get_max_memory_pages(), 10);
+
+        // set the stack size limit
+        config.set_max_stack_size(1 << 20);
+        assert_eq!(config.get_max_stack_size(), 1 << 20);
+        config.set_max_stack_size(u64::MAX);
+        assert_eq!(config.get_max_stack_size(), u64::MAX);
         #[cfg(feature = "aot")]
         config.set_aot_optimization_level(CompilerOptimizationLevel::Oz);
         #[cfg(feature = "aot")]

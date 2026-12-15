@@ -392,6 +392,45 @@ mod tests {
     }
 
     #[test]
+    fn test_vm_max_stack_size_limits_recursion() {
+        use crate::config::{CommonConfigOptions, ConfigBuilder, RuntimeConfigOptions};
+        use wasmedge_types::error::{CoreError, CoreExecutionError, WasmEdgeError};
+
+        // `depth(n)` recurses n calls deep and returns n
+        let wasm_bytes = wat2wasm(
+            br#"(module
+            (func $depth (export "depth") (param $n i32) (result i32)
+             (if (result i32) (local.get $n)
+              (then
+               (i32.add (call $depth (i32.sub (local.get $n) (i32.const 1))) (i32.const 1)))
+              (else (i32.const 0)))))
+        "#,
+        )
+        .unwrap();
+        let run = |max_stack_size: u64| {
+            let config = ConfigBuilder::new(CommonConfigOptions::default())
+                .with_runtime_config(RuntimeConfigOptions::default().max_stack_size(max_stack_size))
+                .build()
+                .unwrap();
+            let mut vm = Vm::new(
+                Store::new(Some(&config), HashMap::<String, &mut dyn SyncInst>::new()).unwrap(),
+            );
+            let module = Module::from_bytes(Some(&config), &wasm_bytes).unwrap();
+            vm.register_module(None, module).unwrap();
+            vm.run_func(None, "depth", params!(10_000))
+        };
+
+        // 0 selects the engine default, 8 MiB in the interpreter
+        assert_eq!(run(0).unwrap()[0].to_i32(), 10_000);
+        assert_eq!(
+            run(64 << 10).unwrap_err(),
+            Box::new(WasmEdgeError::Core(CoreError::Execution(
+                CoreExecutionError::CallStackExhausted
+            )))
+        );
+    }
+
+    #[test]
     fn test_vm_run_func_in_named_module_instance() {
         // create a Vm context
         let mut vm =

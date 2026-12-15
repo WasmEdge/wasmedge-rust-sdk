@@ -1,5 +1,6 @@
 //! Defines data structure for WasmEdge async mechanism.
 
+use crate::WasmEdgeResult;
 use fiber_for_wasmedge::{Fiber, FiberStack, Suspend};
 use std::{
     future::Future,
@@ -7,6 +8,42 @@ use std::{
     ptr,
     task::{Context, Poll},
 };
+use wasmedge_types::error::WasmEdgeError;
+
+/// The native stack that WasmEdge gives compiled code when the stack size limit is 0.
+const DEFAULT_COMPILED_STACK: u64 = 512 << 10;
+
+/// The part of a fiber stack past the stack size limit, for the frames of the call itself and of
+/// the host functions that the compiled code calls: with the default limit, a fiber stack is 2 MiB.
+const FIBER_STACK_MARGIN: u64 = (2 << 20) - DEFAULT_COMPILED_STACK;
+
+/// Allocates the stack of a fiber that runs a call under the given stack size limit.
+///
+/// WasmEdge stops compiled code that goes deeper than the limit, counted from where the call
+/// enters the stack, and on the stack of a thread, also at the bottom of that stack. It does not
+/// know the bottom of a fiber stack, so the fiber stack has to hold the whole limit: compiled code
+/// that ran off its end would crash the process.
+///
+/// # Error
+///
+/// If no stack holds the limit, as with `u64::MAX`, which removes it, or the stack cannot be
+/// allocated, then an error is returned.
+pub(crate) fn fiber_stack(max_stack_size: u64) -> WasmEdgeResult<FiberStack> {
+    let limit = match max_stack_size {
+        0 => DEFAULT_COMPILED_STACK,
+        limit => limit,
+    };
+    limit
+        .checked_add(FIBER_STACK_MARGIN)
+        .and_then(|size| usize::try_from(size).ok())
+        .and_then(|size| FiberStack::new(size).ok())
+        .ok_or_else(|| {
+            Box::new(WasmEdgeError::Operation(format!(
+                "cannot allocate a stack for an async call under the stack size limit of \
+                 {max_stack_size} bytes"
+            )))
+        })
+}
 
 /// Defines a FiberFuture.
 pub(crate) struct FiberFuture<'a> {
@@ -21,13 +58,16 @@ impl<'a> FiberFuture<'a> {
     ///
     /// * `async_state` - Used to store asynchronous state at run time.
     ///
+    /// * `stack` - The stack of the fiber, from [fiber_stack].
+    ///
     /// * `func` - The function to execute.
     ///
     /// # Error
     ///
-    /// If fail to create the fiber stack or the fiber fail to resume, then an error is returned.
+    /// If fail to create the fiber or the fiber fail to resume, then an error is returned.
     pub(crate) async fn on_fiber<R>(
         async_state: &AsyncState,
+        stack: FiberStack,
         func: impl FnOnce() -> R + Send,
     ) -> Result<R, ()> {
         let mut slot = None;
@@ -35,7 +75,6 @@ impl<'a> FiberFuture<'a> {
             let current_poll_cx = async_state.current_poll_cx.get();
             let current_suspend = async_state.current_suspend.get();
 
-            let stack = FiberStack::new(2 << 20).map_err(|_e| ())?;
             let slot = &mut slot;
             let fiber = Fiber::new(stack, move |keep_going, suspend| {
                 keep_going?;
@@ -122,17 +161,20 @@ impl<'a> TimeoutFiberFuture<'a> {
     ///
     /// # Arguments
     ///
-    /// * `func` - The function to execute.
-    ///
     /// * `async_state` - Used to store asynchronous state at run time.
+    ///
+    /// * `stack` - The stack of the fiber, from [fiber_stack].
+    ///
+    /// * `func` - The function to execute.
     ///
     /// * `deadline` - The deadline the function to be run.
     ///
     /// # Error
     ///
-    /// If fail to create the fiber stack or the fiber fail to resume, then an error is returned.
+    /// If fail to create the fiber or the fiber fail to resume, then an error is returned.
     pub(crate) async fn on_fiber<R>(
         async_state: &AsyncState,
+        stack: FiberStack,
         func: impl FnOnce() -> R + Send,
         deadline: std::time::SystemTime,
     ) -> Result<R, ()> {
@@ -142,7 +184,6 @@ impl<'a> TimeoutFiberFuture<'a> {
             let current_poll_cx = async_state.current_poll_cx.get();
             let current_suspend = async_state.current_suspend.get();
 
-            let stack = FiberStack::new(2 << 20).map_err(|_e| ())?;
             let slot = &mut slot;
             let fiber = Fiber::new(stack, move |keep_going, suspend| {
                 keep_going?;
@@ -359,5 +400,71 @@ impl<T: Copy> Drop for Reset<T> {
         unsafe {
             *self.0 = self.1;
         }
+    }
+}
+
+#[cfg(all(test, feature = "aot"))]
+mod tests {
+    use super::*;
+    use crate::{AsInstance, Compiler, Config, Executor, Loader, Store, Validator, WasmValue};
+    use wasmedge_types::{
+        error::{CoreError, CoreExecutionError},
+        wat2wasm, RunMode,
+    };
+
+    /// Runs, in an async call under the given stack size limit, AOT-compiled code that recurses
+    /// deeper than any stack holds.
+    async fn recurse_in_an_async_call(max_stack_size: u64) -> WasmEdgeResult<Vec<WasmValue>> {
+        let wasm = wat2wasm(
+            br#"
+            (module
+              (func $f (export "f") (param i32) (result i32)
+                (if (result i32) (i32.eqz (local.get 0))
+                  (then (i32.const 0))
+                  (else (i32.add (call $f (i32.sub (local.get 0) (i32.const 1)))
+                                 (i32.const 1))))))
+            "#,
+        )
+        .unwrap();
+        let mut config = Config::create()?;
+        // only the AOT run mode runs the compiled code, which recurses on the native stack
+        config.set_run_mode(RunMode::Aot);
+        config.set_max_stack_size(max_stack_size);
+        let path = std::env::temp_dir().join(format!(
+            "wasmedge-sys-fiber-{}-{max_stack_size}.wasm",
+            std::process::id()
+        ));
+        Compiler::create(Some(&config))?.compile_from_bytes(&wasm, &path)?;
+        let module = Loader::create(Some(&config))?.from_file(&path);
+        std::fs::remove_file(&path).unwrap();
+        let module = module?;
+        Validator::create(Some(&config))?.validate(&module)?;
+
+        let mut executor = Executor::create(Some(&config), None)?;
+        let mut store = Store::create()?;
+        let mut instance = executor.register_active_module(&mut store, &module)?;
+        let mut f = instance.get_func_mut("f")?;
+        executor
+            .call_func_async(&AsyncState::new(), &mut f, [WasmValue::from_i32(i32::MAX)])
+            .await
+    }
+
+    #[tokio::test]
+    async fn test_fiber_stack_holds_the_stack_size_limit() {
+        // far past the 2 MiB fiber stack of the default limit
+        let result = recurse_in_an_async_call(64 << 20).await;
+        assert_eq!(
+            result.unwrap_err(),
+            Box::new(WasmEdgeError::Core(CoreError::Execution(
+                CoreExecutionError::CallStackExhausted
+            )))
+        );
+    }
+
+    #[tokio::test]
+    async fn test_fiber_stack_without_a_stack_size_limit() {
+        // no fiber stack is unlimited, so the call fails instead of running off the end of it
+        let result = recurse_in_an_async_call(u64::MAX).await;
+        assert!(matches!(*result.unwrap_err(), WasmEdgeError::Operation(_)));
     }
 }
