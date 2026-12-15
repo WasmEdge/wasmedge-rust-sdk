@@ -365,6 +365,13 @@ impl PluginManager {
     /// * `allowed_cmds` - A white list of commands.
     ///
     /// * `allowed` - Determines if wasmedge_process is allowed to execute all commands on the white list.
+    ///
+    /// WasmEdge 0.18 removed the `wasmedge_process` plug-in. This function only configures a
+    /// `wasmedge_process` plug-in that is already loaded, and does nothing otherwise.
+    #[deprecated(
+        since = "0.18.2",
+        note = "WasmEdge 0.18 removed the wasmedge_process plug-in; this function only configures a wasmedge_process plug-in that is already loaded"
+    )]
     #[cfg(all(
         target_os = "linux",
         feature = "wasmedge_process",
@@ -379,6 +386,7 @@ impl PluginManager {
         )))
     )]
     pub fn init_wasmedge_process(allowed_cmds: Option<Vec<&str>>, allowed: bool) {
+        #[allow(deprecated)]
         sys::plugin::PluginManager::init_wasmedge_process(allowed_cmds, allowed);
     }
 

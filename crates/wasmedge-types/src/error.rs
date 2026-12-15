@@ -176,6 +176,10 @@ pub enum InstanceError {
     #[error("Fail to create WasiModule context")]
     CreateWasi,
     #[error("Fail to create WasmEdgeProcessModule context")]
+    #[deprecated(
+        since = "0.7.0",
+        note = "WasmEdge 0.18 removed the wasmedge_process plug-in"
+    )]
     CreateWasmEdgeProcess,
     #[error("Fail to create ImportModule context")]
     CreateImportModule,
@@ -247,6 +251,10 @@ pub enum VmError {
     #[error("Fail to get Wasi module instance")]
     NotFoundWasiModule,
     #[error("Fail to get WasmEdge_Process module instance")]
+    #[deprecated(
+        since = "0.7.0",
+        note = "WasmEdge 0.18 removed the wasmedge_process plug-in"
+    )]
     NotFoundWasmEdgeProcessModule,
     #[error("Fail to get WasiNn module instance")]
     NotFoundWasiNnModule,

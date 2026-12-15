@@ -113,6 +113,13 @@ impl PluginManager {
     /// * `allowed_cmds` - A white list of commands.
     ///
     /// * `allowed` - Determines if wasmedge_process is allowed to execute all commands on the white list.
+    ///
+    /// WasmEdge 0.18 removed the `wasmedge_process` plug-in. This function only configures a
+    /// `wasmedge_process` plug-in that is already loaded, and does nothing otherwise.
+    #[deprecated(
+        since = "0.22.0",
+        note = "WasmEdge 0.18 removed the wasmedge_process plug-in; this function only configures a wasmedge_process plug-in that is already loaded"
+    )]
     #[cfg(all(
         target_os = "linux",
         feature = "wasmedge_process",
@@ -505,61 +512,6 @@ pub type PluginModule = Instance;
 
 #[cfg(test)]
 mod tests {
-
-    #[cfg(all(
-        target_os = "linux",
-        feature = "wasmedge_process",
-        not(feature = "static")
-    ))]
-    #[test]
-    #[ignore]
-    fn test_plugin_wasmedge_process() {
-        use crate::AsInstance;
-
-        use super::*;
-
-        PluginManager::load_plugins_from_default_paths();
-        assert!(PluginManager::count() >= 1);
-        assert!(PluginManager::names()
-            .iter()
-            .any(|x| x == "wasmedge_process"));
-
-        // get `wasmedge_process` plugin
-        let result = PluginManager::find("wasmedge_process");
-        assert!(result.is_ok());
-        let plugin = result.unwrap();
-        assert_eq!(plugin.name(), "wasmedge_process");
-        assert_eq!(plugin.mod_count(), 1);
-        assert!(plugin.mod_names().iter().any(|x| x == "wasmedge_process"));
-
-        // get module instance from plugin
-        let result = plugin.mod_instance("wasmedge_process");
-        assert!(result.is_ok());
-        let instance = result.unwrap();
-
-        assert_eq!(instance.name().unwrap(), "wasmedge_process");
-        assert_eq!(instance.func_len(), 11);
-        assert_eq!(
-            instance.func_names().unwrap(),
-            [
-                "wasmedge_process_add_arg",
-                "wasmedge_process_add_env",
-                "wasmedge_process_add_stdin",
-                "wasmedge_process_get_exit_code",
-                "wasmedge_process_get_stderr",
-                "wasmedge_process_get_stderr_len",
-                "wasmedge_process_get_stdout",
-                "wasmedge_process_get_stdout_len",
-                "wasmedge_process_run",
-                "wasmedge_process_set_prog_name",
-                "wasmedge_process_set_timeout",
-            ]
-        );
-        assert_eq!(instance.mem_len(), 0);
-        assert_eq!(instance.table_len(), 0);
-        assert_eq!(instance.global_len(), 0);
-    }
-
     #[cfg(all(target_os = "linux", feature = "wasi_crypto", not(feature = "static")))]
     #[test]
     fn test_plugin_wasi_crypto() {

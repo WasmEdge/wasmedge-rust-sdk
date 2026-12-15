@@ -56,4 +56,5 @@ standalone = []
 static = []
 wasi_crypto = []
 wasi_nn = []
+# Deprecated: WasmEdge 0.18 removed the wasmedge_process plug-in.
 wasmedge_process = []

@@ -357,6 +357,10 @@ impl From<WasmStandard> for i32 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HostRegistration {
     Wasi,
+    #[deprecated(
+        since = "0.7.0",
+        note = "WasmEdge has no wasmedge_process host registration, and WasmEdge 0.18 removed the wasmedge_process plug-in"
+    )]
     WasmEdgeProcess,
     WasiNn,
     WasiCryptoCommon,
@@ -365,6 +369,7 @@ pub enum HostRegistration {
     WasiCryptoSignatures,
     WasiCryptoSymmetric,
 }
+#[allow(deprecated)]
 impl From<u32> for HostRegistration {
     fn from(val: u32) -> Self {
         match val {
@@ -380,6 +385,7 @@ impl From<u32> for HostRegistration {
         }
     }
 }
+#[allow(deprecated)]
 impl From<HostRegistration> for u32 {
     fn from(val: HostRegistration) -> u32 {
         match val {

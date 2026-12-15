@@ -87,8 +87,6 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 /// - **Host Registrations**
 ///     - `Wasi` turns on the `WASI` support.
 ///
-///     - `WasmEdgeProcess` turns on the `wasmedge_process` support.
-///     
 /// - **Memory Management**
 ///     - `maximum_memory_page` limits the page size of [Memory](crate::Memory).
 ///

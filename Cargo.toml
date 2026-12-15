@@ -35,6 +35,7 @@ standalone = ["wasmedge-sys/standalone"]
 static = ["wasmedge-sys/static"]
 wasi_crypto = ["wasmedge-sys/wasi_crypto"]
 wasi_nn = ["wasmedge-sys/wasi_nn"]
+# Deprecated: WasmEdge 0.18 removed the wasmedge_process plug-in.
 wasmedge_process = ["wasmedge-sys/wasmedge_process"]
 
 [dev-dependencies]
