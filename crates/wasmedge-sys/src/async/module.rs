@@ -2388,7 +2388,7 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
             let mut result = Vec::with_capacity(iovec.len());
             for i in iovec {
                 let ptr = self
-                    .data_pointer(i.buf, i.buf_len)
+                    .data_pointer(i.buf.into(), i.buf_len.into())
                     .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
                 let s = std::io::IoSlice::new(std::slice::from_raw_parts(ptr, i.buf_len as usize));
                 result.push(s);
@@ -2427,7 +2427,7 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
             let mut result = Vec::with_capacity(iovec.len());
             for i in iovec {
                 let ptr = self
-                    .data_pointer_mut(i.buf, i.buf_len)
+                    .data_pointer_mut(i.buf.into(), i.buf_len.into())
                     .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
                 let s = std::io::IoSliceMut::new(std::slice::from_raw_parts_mut(
                     ptr,

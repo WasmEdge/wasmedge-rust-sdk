@@ -6,7 +6,10 @@
 //! restricts the size to which the memory can grow later.
 
 use crate::{ffi, types::WasmEdgeLimit, utils::check, WasmEdgeResult};
-use wasmedge_types::error::{MemError, WasmEdgeError};
+use wasmedge_types::error::{CoreError, CoreExecutionError, MemError, WasmEdgeError};
+
+/// The size of a WebAssembly page in bytes.
+const PAGE_SIZE: u64 = 65536;
 
 /// Defines a WebAssembly memory instance, which is a linear memory described by its [type](crate::MemType). Each memory instance consists of a vector of bytes and an optional maximum size, and its size is a multiple of the WebAssembly page size (*64KiB* of each page).
 #[derive(Debug)]
@@ -67,19 +70,30 @@ impl Memory {
     ///
     /// If the `offset + len` is larger than the data size in the [Memory], then an error is returned.
     ///
-    pub fn get_data(&self, offset: u32, len: u32) -> WasmEdgeResult<Vec<u8>> {
-        let mut data = Vec::with_capacity(len as usize);
+    pub fn get_data(&self, offset: u64, len: u64) -> WasmEdgeResult<Vec<u8>> {
+        // Check the range as the C API does before allocating a buffer of its length.
+        let size = self.size().saturating_mul(PAGE_SIZE);
+        let in_bounds = offset.checked_add(len).is_some_and(|end| end <= size);
+        let capacity = usize::try_from(len)
+            .ok()
+            .filter(|_| in_bounds)
+            .ok_or_else(|| {
+                Box::new(WasmEdgeError::Core(CoreError::Execution(
+                    CoreExecutionError::MemoryOutOfBounds,
+                )))
+            })?;
+        let mut data = Vec::with_capacity(capacity);
         unsafe {
             check(ffi::WasmEdge_MemoryInstanceGetData(
                 self.inner.0,
                 data.as_mut_ptr(),
-                offset.into(),
-                len.into(),
+                offset,
+                len,
             ))?;
-            data.set_len(len as usize);
+            data.set_len(capacity);
         }
 
-        Ok(data.into_iter().collect())
+        Ok(data)
     }
 
     /// Copies the data from the given input buffer into the [Memory].
@@ -95,13 +109,16 @@ impl Memory {
     /// If the sum of the `offset` and the data length is larger than the size of the [Memory],
     /// then an error is returned.
     ///
-    pub fn set_data(&mut self, data: impl AsRef<[u8]>, offset: u32) -> WasmEdgeResult<()> {
+    pub fn set_data(&mut self, data: impl AsRef<[u8]>, offset: u64) -> WasmEdgeResult<()> {
+        let data = data.as_ref();
+        // A slice holds at most isize::MAX bytes, which fits u64.
+        let len = data.len() as u64;
         unsafe {
             check(ffi::WasmEdge_MemoryInstanceSetData(
                 self.inner.0,
-                data.as_ref().as_ptr(),
-                offset.into(),
-                data.as_ref().len() as u64,
+                data.as_ptr(),
+                offset,
+                len,
             ))
         }
     }
@@ -123,10 +140,8 @@ impl Memory {
     ///
     /// The lifetime of the returned pointer must not exceed that of the object itself.
     ///
-    pub unsafe fn data_pointer(&self, offset: u32, len: u32) -> WasmEdgeResult<*const u8> {
-        let ptr = unsafe {
-            ffi::WasmEdge_MemoryInstanceGetPointerConst(self.inner.0, offset.into(), len.into())
-        };
+    pub unsafe fn data_pointer(&self, offset: u64, len: u64) -> WasmEdgeResult<*const u8> {
+        let ptr = unsafe { ffi::WasmEdge_MemoryInstanceGetPointerConst(self.inner.0, offset, len) };
         match ptr.is_null() {
             true => Err(Box::new(WasmEdgeError::Mem(MemError::ConstPtr))),
             false => Ok(ptr),
@@ -149,10 +164,8 @@ impl Memory {
     ///
     /// The lifetime of the returned pointer must not exceed that of the object itself.
     ///
-    pub unsafe fn data_pointer_mut(&mut self, offset: u32, len: u32) -> WasmEdgeResult<*mut u8> {
-        let ptr = unsafe {
-            ffi::WasmEdge_MemoryInstanceGetPointer(self.inner.0, offset.into(), len.into())
-        };
+    pub unsafe fn data_pointer_mut(&mut self, offset: u64, len: u64) -> WasmEdgeResult<*mut u8> {
+        let ptr = unsafe { ffi::WasmEdge_MemoryInstanceGetPointer(self.inner.0, offset, len) };
         match ptr.is_null() {
             true => Err(Box::new(WasmEdgeError::Mem(MemError::MutPtr))),
             false => Ok(ptr),
@@ -160,8 +173,8 @@ impl Memory {
     }
 
     /// Returns the size, in WebAssembly pages (64 KiB of each page), of this wasm memory.
-    pub fn size(&self) -> u32 {
-        unsafe { ffi::WasmEdge_MemoryInstanceGetPageSize(self.inner.0) as u32 }
+    pub fn size(&self) -> u64 {
+        unsafe { ffi::WasmEdge_MemoryInstanceGetPageSize(self.inner.0) }
     }
 
     /// Grows this WebAssembly memory by `count` pages.
@@ -174,13 +187,8 @@ impl Memory {
     ///
     /// If fail to grow the page count, then an error is returned.
     ///
-    pub fn grow(&mut self, count: u32) -> WasmEdgeResult<()> {
-        unsafe {
-            check(ffi::WasmEdge_MemoryInstanceGrowPage(
-                self.inner.0,
-                count.into(),
-            ))
-        }
+    pub fn grow(&mut self, count: u64) -> WasmEdgeResult<()> {
+        unsafe { check(ffi::WasmEdge_MemoryInstanceGrowPage(self.inner.0, count)) }
     }
 
     /// # Safety
@@ -200,9 +208,9 @@ impl Drop for Memory {
 /// Returns the offset and the byte length of `len` values of `T` at `offset`, as the C API takes
 /// them, or `None` if they do not fit. The C API checks this range against the memory, so a view
 /// built from a truncated length would reach past it.
-pub(crate) fn view_range<T: Sized>(offset: usize, len: usize) -> Option<(u32, u32)> {
+pub(crate) fn view_range<T: Sized>(offset: usize, len: usize) -> Option<(u64, u64)> {
     let bytes = std::mem::size_of::<T>().checked_mul(len)?;
-    Some((u32::try_from(offset).ok()?, u32::try_from(bytes).ok()?))
+    Some((u64::try_from(offset).ok()?, u64::try_from(bytes).ok()?))
 }
 
 impl Memory {
@@ -458,7 +466,7 @@ mod tests {
         assert_eq!(data, vec![1; 10]);
 
         // set data and the data length is larger than the data size in the memory
-        let result = mem.set_data(vec![1; 10], u32::pow(2, 16) - 9);
+        let result = mem.set_data(vec![1; 10], u64::pow(2, 16) - 9);
         assert!(result.is_err());
         assert_eq!(
             result.unwrap_err(),
@@ -471,8 +479,22 @@ mod tests {
         let result = mem.grow(1);
         assert!(result.is_ok());
         assert_eq!(mem.size(), 2);
-        let result = mem.set_data(vec![1; 10], u32::pow(2, 16) - 9);
+        let result = mem.set_data(vec![1; 10], u64::pow(2, 16) - 9);
         assert!(result.is_ok());
+
+        // ranges past the memory, or past u64, fail without allocating a buffer for them
+        let out_of_bounds = Box::new(WasmEdgeError::Core(CoreError::Execution(
+            CoreExecutionError::MemoryOutOfBounds,
+        )));
+        for (offset, len) in [(0, u64::MAX), (u64::MAX, 1), (1, u64::MAX), (2 << 16, 1)] {
+            let result = mem.get_data(offset, len);
+            assert_eq!(result, Err(out_of_bounds.clone()), "{offset} {len}");
+        }
+        for offset in [u64::MAX, 2 << 16] {
+            let result = mem.set_data([1], offset);
+            assert_eq!(result, Err(out_of_bounds.clone()), "{offset}");
+        }
+        assert_eq!(mem.get_data((2 << 16) - 1, 1), Ok(vec![0]));
     }
 
     #[test]
