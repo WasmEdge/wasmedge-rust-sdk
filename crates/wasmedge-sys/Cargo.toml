@@ -15,16 +15,9 @@ version = "0.21.1"
 [dependencies]
 log = "0.4"
 libc = "0.2.94"
-paste = "1.0.5"
 scoped-tls = "1"
-thiserror = "1.0.30"
-wasmedge-macro.workspace = true
 wasmedge-types.workspace = true
 wat.workspace = true
-lazy_static = "1.4.0"
-parking_lot.workspace = true
-rand = "0.8.4"
-cfg-if.workspace = true
 
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -34,7 +27,6 @@ setjmp = "0.1"
 
 [build-dependencies]
 bindgen = { version = "0.69", default-features = false, features = ["runtime"] }
-cmake = "0.1"
 reqwest = { version = "0.11", default-features = false, features = [
     "blocking",
     "rustls-tls",
@@ -47,7 +39,6 @@ phf = { version = "0.11", features = ["macros"] }
 
 
 [dev-dependencies]
-anyhow = "1"
 tokio = { version = "1", features = ["full"] }
 
 
