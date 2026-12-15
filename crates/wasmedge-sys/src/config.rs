@@ -142,6 +142,9 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///       file or `dlopen`s a shared-library WASM artifact; in the other modes, the AOT data is ignored.
 ///       Since WasmEdge 0.17.2, the other modes reject shared-library WASM artifacts.
 ///
+///       WasmEdge compiles in the JIT mode only through its VM API (`WasmEdge_VM*`), which this
+///       crate does not wrap, so an [Executor](crate::Executor) interprets the WASM in that mode.
+///
 /// API users can first set the options of interest, such as those related to the WebAssembly proposals,
 /// host registrations, AOT compiler options, and etc., then apply the configuration
 /// to create other WasmEdge runtime structs.
@@ -702,8 +705,11 @@ impl Config {
     ///
     /// Since WasmEdge 0.17.0, only [RunMode::Aot] loads the AOT custom sections from a universal
     /// WASM file or `dlopen`s a shared-library WASM artifact; in the other modes, the AOT data is
-    /// ignored and the WASM runs in the selected engine. Since WasmEdge 0.17.2, the other modes
-    /// reject shared-library WASM artifacts instead of reloading their embedded WASM.
+    /// ignored. Since WasmEdge 0.17.2, the other modes reject shared-library WASM artifacts
+    /// instead of reloading their embedded WASM.
+    ///
+    /// WasmEdge compiles in [RunMode::Jit] only through its VM API (`WasmEdge_VM*`), which this
+    /// crate does not wrap, so an [Executor](crate::Executor) interprets the WASM in that mode.
     ///
     /// # Argument
     ///

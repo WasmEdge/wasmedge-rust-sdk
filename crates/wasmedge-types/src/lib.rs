@@ -235,6 +235,10 @@ impl From<CompilerOutputFormat> for i32 {
 /// Since WasmEdge 0.17.0, the runtime no longer executes the AOT-compiled
 /// code embedded in a WASM file by default for safety reasons. The execution
 /// mode must be set explicitly to enable the JIT or AOT execution.
+///
+/// WasmEdge compiles in the JIT mode only through its VM API (`WasmEdge_VM*`),
+/// which neither `wasmedge-sys` nor `wasmedge-sdk` uses: their executor
+/// interprets the WASM in that mode.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RunMode {
     /// Executes WASM in the interpreter. AOT-compiled code embedded in a WASM
@@ -242,7 +246,8 @@ pub enum RunMode {
     #[default]
     Interpreter,
 
-    /// Executes WASM with the just-in-time compiler.
+    /// Executes WASM with the just-in-time compiler. Only the WasmEdge VM API
+    /// compiles in this mode; an executor interprets the WASM.
     Jit,
 
     /// Executes the AOT-compiled code. This is the only mode that loads AOT
