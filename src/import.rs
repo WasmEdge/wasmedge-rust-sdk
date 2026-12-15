@@ -3,6 +3,11 @@ pub use sys::AsInstance;
 use sys::Function;
 use wasmedge_sys::{self as sys};
 
+/// WasmEdge rejects additions to a module instance only after one of its host functions has run,
+/// and a builder's module instance cannot run before it is built.
+pub(crate) const UNBUILT_MODULE_NOT_FINALIZED: &str =
+    "a module instance still in its builder has never run a host function";
+
 /// Creates a [import object](crate::ImportObject).
 ///
 #[derive(Debug)]
@@ -46,7 +51,7 @@ impl<Data> ImportObjectBuilder<Data> {
         let func = unsafe {
             Function::create_sync_func(&ty, real_func, self.import_object.get_host_data_mut(), 0)
         }?;
-        self.import_object.add_func(name, func);
+        self.import_object.add_func(name, func)?;
 
         Ok(self)
     }
@@ -77,7 +82,7 @@ impl<Data> ImportObjectBuilder<Data> {
         let func = unsafe {
             Function::create_sync_func(&ty, real_func, self.import_object.get_host_data_mut(), 0)
         }?;
-        self.import_object.add_func(name, func);
+        self.import_object.add_func(name, func)?;
         Ok(self)
     }
 
@@ -90,7 +95,9 @@ impl<Data> ImportObjectBuilder<Data> {
     /// * `global` - The wasm [global instance](crate::Global) to add.
     ///
     pub fn with_global(mut self, name: impl AsRef<str>, global: sys::Global) -> Self {
-        self.import_object.add_global(name, global);
+        self.import_object
+            .add_global(name, global)
+            .expect(UNBUILT_MODULE_NOT_FINALIZED);
         self
     }
 
@@ -103,7 +110,9 @@ impl<Data> ImportObjectBuilder<Data> {
     /// * `memory` - The wasm [memory instance](crate::Memory) to add.
     ///
     pub fn with_memory(mut self, name: impl AsRef<str>, memory: sys::Memory) -> Self {
-        self.import_object.add_memory(name, memory);
+        self.import_object
+            .add_memory(name, memory)
+            .expect(UNBUILT_MODULE_NOT_FINALIZED);
         self
     }
 
@@ -116,7 +125,9 @@ impl<Data> ImportObjectBuilder<Data> {
     /// * `table` - The wasm [table instance](crate::Table) to add.
     ///
     pub fn with_table(mut self, name: impl AsRef<str>, table: sys::Table) -> Self {
-        self.import_object.add_table(name, table);
+        self.import_object
+            .add_table(name, table)
+            .expect(UNBUILT_MODULE_NOT_FINALIZED);
         self
     }
 

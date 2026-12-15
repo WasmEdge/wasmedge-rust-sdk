@@ -1,4 +1,4 @@
-use crate::{io::WasmValTypeList, FuncType, WasmEdgeResult};
+use crate::{import::UNBUILT_MODULE_NOT_FINALIZED, io::WasmValTypeList, FuncType, WasmEdgeResult};
 use sys::r#async::{
     function::{AsyncFn, AsyncFunction},
     module::AsyncImportObject,
@@ -52,7 +52,7 @@ impl<Data: Send> ImportObjectBuilder<Data> {
             0,
         )?;
 
-        self.import_object.add_async_func(name, func);
+        self.import_object.add_async_func(name, func)?;
         Ok(self)
     }
 
@@ -86,7 +86,7 @@ impl<Data: Send> ImportObjectBuilder<Data> {
             0,
         )?;
 
-        self.import_object.add_async_func(name, func);
+        self.import_object.add_async_func(name, func)?;
         Ok(self)
     }
 
@@ -99,7 +99,9 @@ impl<Data: Send> ImportObjectBuilder<Data> {
     /// * `global` - The wasm [global instance](crate::Global) to add.
     ///
     pub fn with_global(mut self, name: impl AsRef<str>, global: sys::Global) -> Self {
-        self.import_object.add_global(name, global);
+        self.import_object
+            .add_global(name, global)
+            .expect(UNBUILT_MODULE_NOT_FINALIZED);
         self
     }
 
@@ -112,7 +114,9 @@ impl<Data: Send> ImportObjectBuilder<Data> {
     /// * `memory` - The wasm [memory instance](crate::Memory) to add.
     ///
     pub fn with_memory(mut self, name: impl AsRef<str>, memory: sys::Memory) -> Self {
-        self.import_object.add_memory(name, memory);
+        self.import_object
+            .add_memory(name, memory)
+            .expect(UNBUILT_MODULE_NOT_FINALIZED);
         self
     }
 
@@ -125,7 +129,9 @@ impl<Data: Send> ImportObjectBuilder<Data> {
     /// * `table` - The wasm [table instance](crate::Table) to add.
     ///
     pub fn with_table(mut self, name: impl AsRef<str>, table: sys::Table) -> Self {
-        self.import_object.add_table(name, table);
+        self.import_object
+            .add_table(name, table)
+            .expect(UNBUILT_MODULE_NOT_FINALIZED);
         self
     }
 

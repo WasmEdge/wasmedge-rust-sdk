@@ -226,7 +226,7 @@ mod tests {
         assert_eq!(ty.returns_len(), 1);
         assert_eq!(ty.returns(), &[ValType::I32]);
 
-        import_module.add_async_func("add", host_func);
+        import_module.add_async_func("add", host_func).unwrap();
 
         // run this function
         let result = Executor::create(None, None);

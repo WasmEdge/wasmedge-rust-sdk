@@ -56,8 +56,19 @@ impl<T: Send> AsyncImportObject<T> {
         Ok(AsyncImportObject(inner))
     }
 
-    pub fn add_async_func(&mut self, name: impl AsRef<str>, func: AsyncFunction) {
-        self.0.add_func(name, func.0);
+    /// Adds an async host function to this module instance under the given name.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`WrongVMWorkflow`](wasmedge_types::error::CoreCommonError::WrongVMWorkflow)
+    /// once the module instance is finalized, which WasmEdge does the first time one of its host
+    /// functions is called. The rejected function is dropped.
+    pub fn add_async_func(
+        &mut self,
+        name: impl AsRef<str>,
+        func: AsyncFunction,
+    ) -> WasmEdgeResult<()> {
+        self.0.add_func(name, func.0)
     }
 }
 impl<T: Send> AsRef<ImportModule<T>> for AsyncImportObject<T> {
@@ -157,7 +168,7 @@ impl AsyncWasiModule {
                         )
                     }?;
 
-                    async_wasi_module.0.add_func(&name, func);
+                    async_wasi_module.0.add_func(&name, func)?;
                 }
                 WasiFunc::AsyncFn(name, (ty_args, ty_rets), real_async_fn) => {
                     let func_ty = FuncType::new(ty_args, ty_rets);
@@ -169,7 +180,7 @@ impl AsyncWasiModule {
                         0,
                     )?;
 
-                    async_wasi_module.0.add_async_func(&name, func);
+                    async_wasi_module.0.add_async_func(&name, func)?;
                 }
             }
         }
