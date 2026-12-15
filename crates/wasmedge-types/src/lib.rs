@@ -505,11 +505,13 @@ impl FuncType {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableType {
     elem_ty: RefType,
-    min: u32,
-    max: Option<u32>,
+    min: u64,
+    max: Option<u64>,
+    is_64bit: bool,
 }
 impl TableType {
-    /// Creates a new [TableType] with the given element type and the size range.
+    /// Creates a new [TableType] of a table indexed by `i32`, with the given element type and the
+    /// size range.
     ///
     /// # Arguments
     ///
@@ -517,9 +519,33 @@ impl TableType {
     ///
     /// * `min` - The minimum size of the table to be created.
     ///
-    /// * `max` - The maximum size of the table to be created.    
-    pub fn new(elem_ty: RefType, min: u32, max: Option<u32>) -> Self {
-        Self { elem_ty, min, max }
+    /// * `max` - The maximum size of the table to be created.
+    pub fn new(elem_ty: RefType, min: u64, max: Option<u64>) -> Self {
+        Self {
+            elem_ty,
+            min,
+            max,
+            is_64bit: false,
+        }
+    }
+
+    /// Creates a new [TableType] of a table indexed by `i64`, which the memory64 proposal adds,
+    /// with the given element type and the size range.
+    ///
+    /// # Arguments
+    ///
+    /// * `elem_ty` - The element type of the table to be created.
+    ///
+    /// * `min` - The minimum size of the table to be created.
+    ///
+    /// * `max` - The maximum size of the table to be created.
+    pub fn new_64bit(elem_ty: RefType, min: u64, max: Option<u64>) -> Self {
+        Self {
+            elem_ty,
+            min,
+            max,
+            is_64bit: true,
+        }
     }
 
     /// Returns the element type defined in the [TableType].
@@ -528,22 +554,23 @@ impl TableType {
     }
 
     /// Returns the minimum size defined in the [TableType].
-    pub fn minimum(&self) -> u32 {
+    pub fn minimum(&self) -> u64 {
         self.min
     }
 
     /// Returns the maximum size defined in the [TableType].
-    pub fn maximum(&self) -> Option<u32> {
+    pub fn maximum(&self) -> Option<u64> {
         self.max
+    }
+
+    /// Returns whether the table is indexed by `i64`.
+    pub fn is_64bit(&self) -> bool {
+        self.is_64bit
     }
 }
 impl Default for TableType {
     fn default() -> Self {
-        Self {
-            elem_ty: RefType::FuncRef,
-            min: 0,
-            max: None,
-        }
+        Self::new(RefType::FuncRef, 0, None)
     }
 }
 
@@ -552,12 +579,14 @@ impl Default for TableType {
 /// A [MemoryType] is used to declare the size range of a WasmEdge Memory to be created.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MemoryType {
-    min: u32,
-    max: Option<u32>,
+    min: u64,
+    max: Option<u64>,
     shared: bool,
+    is_64bit: bool,
 }
 impl MemoryType {
-    /// Creates a new [MemoryType] with the given size range.
+    /// Creates a new [MemoryType] of a memory addressed by `i32`, with the given size range in
+    /// pages.
     ///
     /// # Arguments
     ///
@@ -566,28 +595,56 @@ impl MemoryType {
     /// * `max` - The maximum size of the memory to be created. If `shared` is set to true, `max` must be set.
     ///
     /// * `shared` - Enables shared memory if true.
-    pub fn new(min: u32, max: Option<u32>, shared: bool) -> WasmEdgeResult<Self> {
+    pub fn new(min: u64, max: Option<u64>, shared: bool) -> WasmEdgeResult<Self> {
+        Self::create(min, max, shared, false)
+    }
+
+    /// Creates a new [MemoryType] of a memory addressed by `i64`, which the memory64 proposal
+    /// adds, with the given size range in pages.
+    ///
+    /// # Arguments
+    ///
+    /// * `min` - The minimum size of the memory to be created.
+    ///
+    /// * `max` - The maximum size of the memory to be created. If `shared` is set to true, `max` must be set.
+    ///
+    /// * `shared` - Enables shared memory if true.
+    pub fn new_64bit(min: u64, max: Option<u64>, shared: bool) -> WasmEdgeResult<Self> {
+        Self::create(min, max, shared, true)
+    }
+
+    fn create(min: u64, max: Option<u64>, shared: bool, is_64bit: bool) -> WasmEdgeResult<Self> {
         if shared && max.is_none() {
             return Err(Box::new(error::WasmEdgeError::Mem(
                 error::MemError::CreateSharedType,
             )));
         }
-        Ok(Self { min, max, shared })
+        Ok(Self {
+            min,
+            max,
+            shared,
+            is_64bit,
+        })
     }
 
     /// Returns the minimum size defined in the [MemoryType].
-    pub fn minimum(&self) -> u32 {
+    pub fn minimum(&self) -> u64 {
         self.min
     }
 
     /// Returns the maximum size defined in the [MemoryType].
-    pub fn maximum(&self) -> Option<u32> {
+    pub fn maximum(&self) -> Option<u64> {
         self.max
     }
 
     /// Returns whether the memory is shared.
     pub fn shared(&self) -> bool {
         self.shared
+    }
+
+    /// Returns whether the memory is addressed by `i64`.
+    pub fn is_64bit(&self) -> bool {
+        self.is_64bit
     }
 }
 

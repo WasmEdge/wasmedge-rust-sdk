@@ -271,9 +271,11 @@ impl MemType {
     ///
     /// * 'min' - The initial size of the linear memory.
     ///
-    /// * 'max' - The upper bound of the linear memory size allowed to grow. If 'max' is set 'None', then the maximum size will be set `u32::MAX`.
+    /// * 'max' - The upper bound of the linear memory size allowed to grow. If 'max' is set 'None', then the memory has no maximum size.
     ///
     /// * `shared` - Whether the memory is shared or not. Reference [Threading proposal for WebAssembly](https://github.com/WebAssembly/threads/blob/main/proposals/threads/Overview.md#shared-linear-memory) for details about shared memory. If `shared` is set `true`, then `max` MUST not be `None`.
+    ///
+    /// * `is_64bit` - Whether the memory is addressed by `i64`.
     ///
     /// # Errors
     ///
@@ -282,16 +284,21 @@ impl MemType {
     /// # Example
     ///
     /// ```ignore
-    /// let ty = MemType::create(0, Some(u32::MAX), false);
+    /// let ty = MemType::create(0, Some(u32::MAX.into()), false, false);
     /// ```
     ///
-    pub(crate) fn create(min: u32, max: Option<u32>, shared: bool) -> WasmEdgeResult<Self> {
+    pub(crate) fn create(
+        min: u64,
+        max: Option<u64>,
+        shared: bool,
+        is_64bit: bool,
+    ) -> WasmEdgeResult<Self> {
         if shared && max.is_none() {
             return Err(Box::new(WasmEdgeError::Mem(MemError::CreateSharedType)));
         }
         // WasmEdge_MemoryTypeCreate borrows the limit (declared `const` in
         // the 0.17.0 C API), so the caller owns and must delete the context.
-        let limit_ctx = WasmEdgeLimit::new(min, max, shared).to_context();
+        let limit_ctx = WasmEdgeLimit::new(min, max, shared, is_64bit).to_context();
         let ctx = unsafe { ffi::WasmEdge_MemoryTypeCreate(limit_ctx) };
         unsafe { ffi::WasmEdge_LimitDelete(limit_ctx) };
         match ctx.is_null() {
@@ -302,25 +309,27 @@ impl MemType {
         }
     }
 
-    /// Returns the initial size of a [Memory].
-    pub(crate) fn min(&self) -> u32 {
+    fn limit(&self) -> WasmEdgeLimit {
         let limit = unsafe { ffi::WasmEdge_MemoryTypeGetLimit(self.inner.0) };
-        let limit = WasmEdgeLimit::from_context(limit);
-        limit.min()
+        WasmEdgeLimit::from_context(limit)
+    }
+
+    /// Returns the initial size of a [Memory].
+    #[cfg(test)]
+    pub(crate) fn min(&self) -> u64 {
+        self.limit().min()
     }
 
     /// Returns the maximum size of a [Memory] allowed to grow.
-    pub(crate) fn max(&self) -> Option<u32> {
-        let limit = unsafe { ffi::WasmEdge_MemoryTypeGetLimit(self.inner.0) };
-        let limit = WasmEdgeLimit::from_context(limit);
-        limit.max()
+    #[cfg(test)]
+    pub(crate) fn max(&self) -> Option<u64> {
+        self.limit().max()
     }
 
-    /// Returns whether the memory is shared or not.
-    pub(crate) fn shared(&self) -> bool {
-        let limit = unsafe { ffi::WasmEdge_MemoryTypeGetLimit(self.inner.0) };
-        let limit = WasmEdgeLimit::from_context(limit);
-        limit.shared()
+    /// Returns whether the memory is addressed by `i64`.
+    #[cfg(test)]
+    pub(crate) fn is_64bit(&self) -> bool {
+        self.limit().is_64bit()
     }
 }
 impl Drop for MemType {
@@ -330,7 +339,7 @@ impl Drop for MemType {
 }
 impl From<&wasmedge_types::MemoryType> for MemType {
     fn from(ty: &wasmedge_types::MemoryType) -> Self {
-        MemType::create(ty.minimum(), ty.maximum(), ty.shared()).expect(
+        MemType::create(ty.minimum(), ty.maximum(), ty.shared(), ty.is_64bit()).expect(
             "[wasmedge-sys] Failed to convert wasmedge_types::MemoryType into wasmedge_sys::MemType.",
         )
     }
@@ -342,7 +351,7 @@ impl From<wasmedge_types::MemoryType> for MemType {
 }
 impl From<&MemType> for wasmedge_types::MemoryType {
     fn from(ty: &MemType) -> Self {
-        wasmedge_types::MemoryType::new(ty.min(), ty.max(), ty.shared()).expect(
+        ty.limit().memory_type().expect(
             "[wasmedge-sys] Failed to convert wasmedge_sys::MemType into wasmedge_types::MemoryType."
         )
     }
@@ -384,20 +393,32 @@ mod tests {
     #[test]
     fn test_memory_type() {
         // case 1
-        let result = MemType::create(0, Some(u32::MAX), false);
+        let result = MemType::create(0, Some(u32::MAX.into()), false, false);
         assert!(result.is_ok());
         let ty = result.unwrap();
         assert!(!ty.inner.0.is_null());
         assert_eq!(ty.min(), 0);
-        assert_eq!(ty.max(), Some(u32::MAX));
+        assert_eq!(ty.max(), Some(u32::MAX.into()));
+        assert!(!ty.is_64bit());
 
         // case 2
-        let result = MemType::create(10, Some(101), false);
+        let result = MemType::create(10, Some(101), false, false);
         assert!(result.is_ok());
         let ty = result.unwrap();
         assert!(!ty.inner.0.is_null());
         assert_eq!(ty.min(), 10);
         assert_eq!(ty.max(), Some(101));
+
+        // case 3: a 64-bit memory, whose limits go past u32
+        let max = u64::from(u32::MAX) + 1;
+        let ty = MemType::create(1, Some(max), false, true).unwrap();
+        assert_eq!(ty.max(), Some(max));
+        assert!(ty.is_64bit());
+        let ty = wasmedge_types::MemoryType::from(&ty);
+        assert_eq!(
+            ty,
+            wasmedge_types::MemoryType::new_64bit(1, Some(max), false).unwrap()
+        );
     }
 
     #[test]

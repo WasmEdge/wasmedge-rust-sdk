@@ -5,8 +5,7 @@ use crate::{types::WasmEdgeLimit, WasmEdgeResult};
 use std::{borrow::Cow, ffi::CStr};
 use wasmedge_types::{
     error::{ExportError, ImportError, WasmEdgeError},
-    ExternalInstanceType, FuncType, GlobalType, MemoryType, Mutability, RefType, TableType,
-    ValType,
+    ExternalInstanceType, FuncType, GlobalType, Mutability, RefType, ValType,
 };
 
 /// Defines compiled in-memory representation of an input WASM binary.
@@ -183,11 +182,7 @@ impl ImportType<'_> {
                         let limit = unsafe { ffi::WasmEdge_MemoryTypeGetLimit(ctx_mem_ty) };
                         let limit = WasmEdgeLimit::from_context(limit);
 
-                        Ok(ExternalInstanceType::Memory(MemoryType::new(
-                            limit.min(),
-                            limit.max(),
-                            limit.shared(),
-                        )?))
+                        Ok(ExternalInstanceType::Memory(limit.memory_type()?))
                     }
                 }
             }
@@ -208,11 +203,7 @@ impl ImportType<'_> {
                         let limit = unsafe { ffi::WasmEdge_TableTypeGetLimit(ctx_tab_ty) };
                         let limit = WasmEdgeLimit::from_context(limit);
 
-                        Ok(ExternalInstanceType::Table(TableType::new(
-                            elem_ty,
-                            limit.min(),
-                            limit.max(),
-                        )))
+                        Ok(ExternalInstanceType::Table(limit.table_type(elem_ty)))
                     }
                 }
             }
@@ -323,11 +314,7 @@ impl ExportType<'_> {
                         let limit = unsafe { ffi::WasmEdge_TableTypeGetLimit(ctx_tab_ty) };
                         let limit = WasmEdgeLimit::from_context(limit);
 
-                        Ok(ExternalInstanceType::Table(TableType::new(
-                            elem_ty,
-                            limit.min(),
-                            limit.max(),
-                        )))
+                        Ok(ExternalInstanceType::Table(limit.table_type(elem_ty)))
                     }
                 }
             }
@@ -343,11 +330,7 @@ impl ExportType<'_> {
                         let limit = unsafe { ffi::WasmEdge_MemoryTypeGetLimit(ctx_mem_ty) };
                         let limit = WasmEdgeLimit::from_context(limit);
 
-                        Ok(ExternalInstanceType::Memory(MemoryType::new(
-                            limit.min(),
-                            limit.max(),
-                            limit.shared(),
-                        )?))
+                        Ok(ExternalInstanceType::Memory(limit.memory_type()?))
                     }
                 }
             }
@@ -399,7 +382,58 @@ mod tests {
         sync::{Arc, Mutex},
         thread,
     };
-    use wasmedge_types::{ExternalInstanceType, Mutability, RefType, ValType};
+    use wasmedge_types::{
+        wat2wasm, ExternalInstanceType, MemoryType, Mutability, RefType, TableType, ValType,
+    };
+
+    #[test]
+    fn test_module_64bit_limits() -> Result<(), Box<dyn std::error::Error>> {
+        // memory64 is on by default; its limits do not fit u32
+        let wasm = wat2wasm(
+            br#"(module
+                (import "env" "mem" (memory i64 1 0x100000001))
+                (import "env" "tab" (table i64 1 0x100000001 funcref))
+                (memory (export "mem") i64 2 0x100000002)
+                (table (export "tab") i64 2 0x100000002 funcref)
+                (memory (export "mem32") 3 4))"#,
+        )?;
+        let module = Loader::create(None)?.from_bytes(wasm)?;
+
+        let import_tys: Vec<_> = module
+            .imports()
+            .iter()
+            .map(|import| import.ty())
+            .collect::<Result<_, _>>()?;
+        assert_eq!(
+            import_tys,
+            [
+                ExternalInstanceType::Memory(MemoryType::new_64bit(1, Some(0x100000001), false)?),
+                ExternalInstanceType::Table(TableType::new_64bit(
+                    RefType::FuncRef,
+                    1,
+                    Some(0x100000001)
+                )),
+            ]
+        );
+        let export_tys: Vec<_> = module
+            .export()
+            .iter()
+            .map(|export| export.ty())
+            .collect::<Result<_, _>>()?;
+        assert_eq!(
+            export_tys,
+            [
+                ExternalInstanceType::Memory(MemoryType::new_64bit(2, Some(0x100000002), false)?),
+                ExternalInstanceType::Table(TableType::new_64bit(
+                    RefType::FuncRef,
+                    2,
+                    Some(0x100000002)
+                )),
+                ExternalInstanceType::Memory(MemoryType::new(3, Some(4), false)?),
+            ]
+        );
+        Ok(())
+    }
 
     #[ignore = "need to update `import.wat`"]
     #[test]

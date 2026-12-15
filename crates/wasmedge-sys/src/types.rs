@@ -1,31 +1,56 @@
 //! Defines the WebAssembly primitive types.
 
-use crate::{ffi, instance::function::AsFunc, FuncRef, Function};
+use crate::{ffi, instance::function::AsFunc, FuncRef, Function, WasmEdgeResult};
 use core::ffi::c_void;
 use std::ffi::CString;
-use wasmedge_types::ValType;
+use wasmedge_types::{MemoryType, RefType, TableType, ValType};
 
 #[derive(Debug, Clone)]
 pub(crate) struct WasmEdgeLimit {
-    min: u32,
-    max: Option<u32>,
+    min: u64,
+    max: Option<u64>,
     shared: bool,
+    is_64bit: bool,
 }
 impl WasmEdgeLimit {
-    pub(crate) fn new(min: u32, max: Option<u32>, shared: bool) -> Self {
-        Self { min, max, shared }
+    pub(crate) fn new(min: u64, max: Option<u64>, shared: bool, is_64bit: bool) -> Self {
+        Self {
+            min,
+            max,
+            shared,
+            is_64bit,
+        }
     }
 
-    pub(crate) fn min(&self) -> u32 {
+    #[cfg(test)]
+    pub(crate) fn min(&self) -> u64 {
         self.min
     }
 
-    pub(crate) fn max(&self) -> Option<u32> {
+    #[cfg(test)]
+    pub(crate) fn max(&self) -> Option<u64> {
         self.max
     }
 
-    pub(crate) fn shared(&self) -> bool {
-        self.shared
+    #[cfg(test)]
+    pub(crate) fn is_64bit(&self) -> bool {
+        self.is_64bit
+    }
+
+    /// Returns the type of a memory with this limit.
+    pub(crate) fn memory_type(&self) -> WasmEdgeResult<MemoryType> {
+        match self.is_64bit {
+            true => MemoryType::new_64bit(self.min, self.max, self.shared),
+            false => MemoryType::new(self.min, self.max, self.shared),
+        }
+    }
+
+    /// Returns the type of a table of `elem_ty` elements with this limit.
+    pub(crate) fn table_type(&self, elem_ty: RefType) -> TableType {
+        match self.is_64bit {
+            true => TableType::new_64bit(elem_ty, self.min, self.max),
+            false => TableType::new(elem_ty, self.min, self.max),
+        }
     }
 }
 impl WasmEdgeLimit {
@@ -37,13 +62,10 @@ impl WasmEdgeLimit {
     pub(crate) fn to_context(&self) -> *mut ffi::WasmEdge_LimitContext {
         unsafe {
             match self.max {
-                Some(max) => ffi::WasmEdge_LimitCreateWithMax(
-                    self.min as u64,
-                    max as u64,
-                    false, // Is64Bit — wasm32 only for now
-                    self.shared,
-                ),
-                None => ffi::WasmEdge_LimitCreate(self.min as u64, false),
+                Some(max) => {
+                    ffi::WasmEdge_LimitCreateWithMax(self.min, max, self.is_64bit, self.shared)
+                }
+                None => ffi::WasmEdge_LimitCreate(self.min, self.is_64bit),
             }
         }
     }
@@ -51,14 +73,15 @@ impl WasmEdgeLimit {
     /// Construct from a borrowed `WasmEdge_LimitContext` (does NOT delete).
     pub(crate) fn from_context(ctx: *const ffi::WasmEdge_LimitContext) -> Self {
         unsafe {
-            let min = ffi::WasmEdge_LimitGetMin(ctx) as u32;
+            let min = ffi::WasmEdge_LimitGetMin(ctx);
             let max = if ffi::WasmEdge_LimitHasMax(ctx) {
-                Some(ffi::WasmEdge_LimitGetMax(ctx) as u32)
+                Some(ffi::WasmEdge_LimitGetMax(ctx))
             } else {
                 None
             };
             let shared = ffi::WasmEdge_LimitIsShared(ctx);
-            Self { min, max, shared }
+            let is_64bit = ffi::WasmEdge_LimitIs64Bit(ctx);
+            Self::new(min, max, shared, is_64bit)
         }
     }
 }

@@ -979,14 +979,14 @@ mod tests {
         import.add_func("add", host_func)?;
 
         // add table
-        let ty = TableType::new(RefType::FuncRef, 0, Some(u32::MAX));
+        let ty = TableType::new(RefType::FuncRef, 0, Some(u32::MAX.into()));
         let result = Table::create(ty);
         assert!(result.is_ok());
         let table = result.unwrap();
         import.add_table("table", table)?;
 
         // add memory
-        let result = MemoryType::new(0, Some(u32::MAX), false);
+        let result = MemoryType::new(0, Some(u32::MAX.into()), false);
         assert!(result.is_ok());
         let mem_ty = result.unwrap();
         let result = Memory::create(&mem_ty);
@@ -1045,7 +1045,7 @@ mod tests {
         let ty = result.unwrap();
         assert_eq!(ty.elem_ty(), RefType::FuncRef);
         assert_eq!(ty.minimum(), 0);
-        assert_eq!(ty.maximum(), Some(u32::MAX));
+        assert_eq!(ty.maximum(), Some(u32::MAX.into()));
 
         // get the exported memory named "mem"
         let result = instance.get_memory_ref("mem");
@@ -1057,7 +1057,7 @@ mod tests {
         assert!(result.is_ok());
         let ty = result.unwrap();
         assert_eq!(ty.minimum(), 0);
-        assert_eq!(ty.maximum(), Some(u32::MAX));
+        assert_eq!(ty.maximum(), Some(u32::MAX.into()));
 
         // get the exported global named "global"
         let result = instance.get_global("global");
@@ -1094,14 +1094,14 @@ mod tests {
         import.add_func("add", host_func)?;
 
         // add table
-        let ty = TableType::new(RefType::FuncRef, 0, Some(u32::MAX));
+        let ty = TableType::new(RefType::FuncRef, 0, Some(u32::MAX.into()));
         let result = Table::create(ty);
         assert!(result.is_ok());
         let table = result.unwrap();
         import.add_table("table", table)?;
 
         // add memory
-        let result = MemoryType::new(0, Some(u32::MAX), false);
+        let result = MemoryType::new(0, Some(u32::MAX.into()), false);
         assert!(result.is_ok());
         let mem_ty = result.unwrap();
         let result = Memory::create(&mem_ty);
