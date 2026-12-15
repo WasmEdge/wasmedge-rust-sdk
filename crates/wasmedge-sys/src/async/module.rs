@@ -1,6 +1,7 @@
 use crate::{
-    instance::function::SyncFn, AsInstance, CallingFrame, FuncType, Function, ImportModule,
-    Instance, Memory, WasmEdgeResult, WasmValue,
+    instance::{function::SyncFn, memory::view_range},
+    AsInstance, CallingFrame, FuncType, Function, ImportModule, Instance, Memory, WasmEdgeResult,
+    WasmValue,
 };
 use async_wasi::snapshots::{
     common::{
@@ -2358,20 +2359,20 @@ fn to_wasm_return(r: Result<(), Errno>) -> Vec<WasmValue> {
 
 impl async_wasi::snapshots::common::memory::Memory for Memory {
     fn get_data<T: Sized>(&self, offset: WasmPtr<T>) -> Result<&T, Errno> {
+        let (offset, bytes) = view_range::<T>(offset.0, 1).ok_or(Errno::__WASI_ERRNO_FAULT)?;
         unsafe {
-            let r = std::mem::size_of::<T>();
             let ptr = self
-                .data_pointer(offset.0 as u32, r as u32)
+                .data_pointer(offset, bytes)
                 .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
             Ok(ptr.cast::<T>().as_ref().unwrap())
         }
     }
 
     fn get_slice<T: Sized>(&self, offset: WasmPtr<T>, len: usize) -> Result<&[T], Errno> {
+        let (offset, bytes) = view_range::<T>(offset.0, len).ok_or(Errno::__WASI_ERRNO_FAULT)?;
         unsafe {
-            let r = std::mem::size_of::<T>() * len;
             let ptr = self
-                .data_pointer(offset.0 as u32, r as u32)
+                .data_pointer(offset, bytes)
                 .map_err(|_| Errno::__WASI_ERRNO_FAULT)? as *const T;
             Ok(std::slice::from_raw_parts(ptr, len))
         }
@@ -2397,20 +2398,20 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
     }
 
     fn mut_data<T: Sized>(&mut self, offset: WasmPtr<T>) -> Result<&mut T, Errno> {
+        let (offset, bytes) = view_range::<T>(offset.0, 1).ok_or(Errno::__WASI_ERRNO_FAULT)?;
         unsafe {
-            let r = std::mem::size_of::<T>();
             let ptr = self
-                .data_pointer_mut(offset.0 as u32, r as u32)
+                .data_pointer_mut(offset, bytes)
                 .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
             Ok(ptr.cast::<T>().as_mut().unwrap())
         }
     }
 
     fn mut_slice<T: Sized>(&mut self, offset: WasmPtr<T>, len: usize) -> Result<&mut [T], Errno> {
+        let (offset, bytes) = view_range::<T>(offset.0, len).ok_or(Errno::__WASI_ERRNO_FAULT)?;
         unsafe {
-            let r = std::mem::size_of::<T>() * len;
             let ptr = self
-                .data_pointer_mut(offset.0 as u32, r as u32)
+                .data_pointer_mut(offset, bytes)
                 .map_err(|_| Errno::__WASI_ERRNO_FAULT)? as *mut T;
             Ok(std::slice::from_raw_parts_mut(ptr, len))
         }
@@ -2449,6 +2450,37 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
 mod tests {
     use super::*;
     use crate::{r#async::fiber::AsyncState, Executor, Loader, Store, Validator};
+
+    #[test]
+    fn test_wasi_memory_views_check_the_full_range() {
+        // `Memory` has inherent methods of the same names, so call the WASI ones explicitly.
+        use async_wasi::snapshots::common::memory::Memory as WasiMemory;
+
+        let ty = wasmedge_types::MemoryType::new(1, None, false).unwrap();
+        let mut mem = Memory::create(&ty).unwrap();
+        let fault = Errno::__WASI_ERRNO_FAULT;
+
+        // A guest picks the length: these byte lengths wrap around to 8 bytes in u32, and in
+        // usize too for the second one, so only a check of the full length keeps the views
+        // inside the page.
+        for len in [(1usize << 29) + 1, (1usize << 61) + 1] {
+            let ptr = WasmPtr::<u64>::from(0);
+            let view = WasiMemory::get_slice(&mem, ptr, len);
+            assert_eq!(view.err(), Some(fault), "{len}");
+            let view = WasiMemory::mut_slice(&mut mem, ptr, len);
+            assert_eq!(view.err(), Some(fault), "{len}");
+        }
+        // Pointer arithmetic can move an offset past u32, which wraps around to the page start.
+        let far = WasmPtr::<u8>::from(1 << 32);
+        assert_eq!(WasiMemory::get_data(&mem, far).err(), Some(fault));
+        assert_eq!(WasiMemory::mut_data(&mut mem, far).err(), Some(fault));
+
+        let view = WasiMemory::get_slice(&mem, WasmPtr::<u64>::from(8), 2);
+        assert_eq!(view.map(<[u64]>::len), Ok(2));
+        assert!(WasiMemory::get_data(&mem, WasmPtr::<u8>::from(65535)).is_ok());
+        let view = WasiMemory::get_data(&mem, WasmPtr::<u8>::from(65536));
+        assert_eq!(view.err(), Some(fault));
+    }
 
     #[tokio::test]
     async fn test_async_wasi_module() -> Result<(), Box<dyn std::error::Error>> {

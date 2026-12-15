@@ -197,36 +197,44 @@ impl Drop for Memory {
     }
 }
 
+/// Returns the offset and the byte length of `len` values of `T` at `offset`, as the C API takes
+/// them, or `None` if they do not fit. The C API checks this range against the memory, so a view
+/// built from a truncated length would reach past it.
+pub(crate) fn view_range<T: Sized>(offset: usize, len: usize) -> Option<(u32, u32)> {
+    let bytes = std::mem::size_of::<T>().checked_mul(len)?;
+    Some((u32::try_from(offset).ok()?, u32::try_from(bytes).ok()?))
+}
+
 impl Memory {
     pub fn get_ref<T: Sized>(&self, offset: usize) -> Option<&T> {
+        let (offset, bytes) = view_range::<T>(offset, 1)?;
         unsafe {
-            let r = std::mem::size_of::<T>();
-            let ptr = self.data_pointer(offset as u32, r as u32).ok()?;
+            let ptr = self.data_pointer(offset, bytes).ok()?;
             ptr.cast::<T>().as_ref()
         }
     }
 
     pub fn slice<T: Sized>(&self, offset: usize, len: usize) -> Option<&[T]> {
+        let (offset, bytes) = view_range::<T>(offset, len)?;
         unsafe {
-            let r = std::mem::size_of::<T>() * len;
-            let ptr = self.data_pointer(offset as u32, r as u32).ok()? as *const T;
+            let ptr = self.data_pointer(offset, bytes).ok()? as *const T;
             Some(std::slice::from_raw_parts(ptr, len))
         }
     }
 
     pub fn get_ref_mut<T: Sized>(&mut self, offset: usize) -> Option<&mut T> {
+        let (offset, bytes) = view_range::<T>(offset, 1)?;
         unsafe {
-            let r = std::mem::size_of::<T>();
-            let ptr = self.data_pointer_mut(offset as u32, r as u32).ok()?;
+            let ptr = self.data_pointer_mut(offset, bytes).ok()?;
             ptr.cast::<T>().as_mut()
         }
     }
 
     #[allow(clippy::mut_from_ref)]
     pub fn mut_slice<T: Sized>(&self, offset: usize, len: usize) -> Option<&mut [T]> {
+        let (offset, bytes) = view_range::<T>(offset, len)?;
         unsafe {
-            let r = std::mem::size_of::<T>() * len;
-            let ptr = self.data_pointer(offset as u32, r as u32).ok()? as *mut T;
+            let ptr = self.data_pointer(offset, bytes).ok()? as *mut T;
             Some(std::slice::from_raw_parts_mut(ptr, len))
         }
     }
@@ -342,6 +350,28 @@ mod tests {
     use super::*;
     use std::thread;
     use wasmedge_types::error::{CoreError, CoreExecutionError, WasmEdgeError};
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn test_memory_views_check_the_full_range() {
+        let ty = wasmedge_types::MemoryType::new(1, None, false).unwrap();
+        let mut mem = Memory::create(&ty).unwrap();
+
+        // The byte length of these views wraps around to 8 bytes in u32, and in usize too for
+        // the second one, so only a check of the full length keeps them inside the page.
+        for len in [(1usize << 29) + 1, (1usize << 61) + 1] {
+            assert!(mem.slice::<u64>(0, len).is_none(), "{len}");
+            assert!(mem.mut_slice::<u64>(0, len).is_none(), "{len}");
+        }
+        // These offsets wrap around to the start of the page in u32.
+        assert!(mem.get_ref::<u8>(1 << 32).is_none());
+        assert!(mem.get_ref_mut::<u8>(1 << 32).is_none());
+        assert!(mem.write(1 << 32, 1u8).is_none());
+
+        assert_eq!(mem.slice::<u64>(8, 2).map(<[u64]>::len), Some(2));
+        assert!(mem.get_ref::<u8>(65535).is_some());
+        assert!(mem.get_ref::<u8>(65536).is_none());
+    }
 
     #[test]
     fn test_memory_type() {
