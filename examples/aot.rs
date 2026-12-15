@@ -2,14 +2,15 @@
 
 use std::collections::HashMap;
 use wasmedge_sdk::{
-    config::{CompilerConfigOptions, ConfigBuilder},
+    config::{CommonConfigOptions, CompilerConfigOptions, ConfigBuilder},
     params,
     vm::SyncInst,
-    wat2wasm, Compiler, CompilerOutputFormat, Module, Store, Vm, WasmVal,
+    wat2wasm, Compiler, CompilerOutputFormat, Module, RunMode, Store, Vm, WasmVal,
 };
 
 fn main() -> anyhow::Result<()> {
-    let config = ConfigBuilder::default()
+    // WasmEdge loads a native shared-library artifact only in the AOT run mode.
+    let config = ConfigBuilder::new(CommonConfigOptions::default().run_mode(RunMode::Aot))
         .with_compiler_config(CompilerConfigOptions::new().out_format(CompilerOutputFormat::Native))
         .build()?;
     let compiler = Compiler::new(Some(&config))?;

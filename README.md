@@ -130,7 +130,7 @@ The following architectures are supported for automatic downloads:
 
   | os    | libc    | architecture        | linking type    |
   | :---: | :-----: | :-----------------: | :-------------: |
-  | macos | -       | `x86_64`, `aarch64` | dynamic         |
+  | macos | -       | `aarch64`           | dynamic         |
   | linux | `glibc` | `x86_64`, `aarch64` | static, dynamic |
   | linux | `musl`  | `x86_64`, `aarch64` | static          |
 
