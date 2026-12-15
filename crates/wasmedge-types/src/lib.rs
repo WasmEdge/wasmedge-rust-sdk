@@ -365,6 +365,13 @@ impl From<WasmStandard> for i32 {
 }
 
 /// Defines WasmEdge host module registration enum.
+///
+/// No API takes it: since WasmEdge 0.12, `Wasi` is the only host registration of the C API,
+/// WASI is created with `WasiModule::create`, and plug-ins are loaded with `PluginManager`.
+#[deprecated(
+    since = "0.7.0",
+    note = "no API takes it: WASI is created with WasiModule::create, and plug-ins are loaded with PluginManager"
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HostRegistration {
     Wasi,

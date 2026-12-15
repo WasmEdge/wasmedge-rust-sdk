@@ -84,9 +84,6 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///
 ///       Also see [Component Model Proposal](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Explainer.md).
 ///
-/// - **Host Registrations**
-///     - `Wasi` turns on the `WASI` support.
-///
 /// - **Memory Management**
 ///     - `max_memory_pages` limits the pages, of 64 KiB each, that a [Memory](crate::Memory) may hold.
 ///
@@ -147,7 +144,7 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///       interprets the WASM in that mode.
 ///
 /// API users can first set the options of interest, such as those related to the WebAssembly proposals,
-/// host registrations, AOT compiler options, and etc., then apply the configuration
+/// AOT compiler options, and etc., then apply the configuration
 /// to create other WasmEdge runtime structs.
 #[derive(Debug)]
 pub struct Config {

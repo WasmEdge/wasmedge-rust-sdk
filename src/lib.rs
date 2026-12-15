@@ -144,10 +144,12 @@ pub use store::Store;
 #[doc(inline)]
 pub use vm::Vm;
 
+#[allow(deprecated)]
+pub use wasmedge_types::HostRegistration;
 pub use wasmedge_types::{
     error, wat2wasm, CompilerOptimizationLevel, CompilerOutputFormat, ExternalInstanceType,
-    FuncType, GlobalType, HostRegistration, MemoryType, Mutability, RefType, RunMode, TableType,
-    ValType, WasmEdgeResult, WasmStandard,
+    FuncType, GlobalType, MemoryType, Mutability, RefType, RunMode, TableType, ValType,
+    WasmEdgeResult, WasmStandard,
 };
 
 #[cfg(all(feature = "async", target_os = "linux"))]
