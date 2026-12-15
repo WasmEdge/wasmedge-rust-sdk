@@ -164,7 +164,7 @@ mod tests {
             _s: vec!["macos", "linux", "windows"],
         };
 
-        fn real_add<T: core::fmt::Debug>(
+        fn real_add(
             _host_data: &mut Data<i32, &str>,
             _inst: &mut AsyncInstance,
             _frame: &mut CallingFrame,
@@ -206,7 +206,7 @@ mod tests {
         // create a host function
         let result = AsyncFunction::create_async_func(
             &func_ty,
-            real_add::<Data<i32, &str>>,
+            real_add,
             import_module.get_host_data_mut(),
             0,
         );

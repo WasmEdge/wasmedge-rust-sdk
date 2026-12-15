@@ -308,7 +308,7 @@ mod tests {
 
         let mut vm = Vm::new(Store::new(None, instances).unwrap());
 
-        let module = Module::from_file(None, &wasm_app_file).unwrap();
+        let module = Module::from_file(None, wasm_app_file).unwrap();
 
         vm.register_module(Some("wasm-app"), module).unwrap();
         vm.run_func(Some("wasm-app"), "_start", params!())?;

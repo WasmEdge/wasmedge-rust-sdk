@@ -453,7 +453,7 @@ mod tests {
             _s: vec!["macos", "linux", "windows"],
         };
 
-        fn real_add<T: core::fmt::Debug>(
+        fn real_add(
             _host_data: &mut Data<i32, &str>,
             _inst: &mut Instance,
             _frame: &mut CallingFrame,
@@ -490,12 +490,7 @@ mod tests {
         let func_ty = FuncType::new(vec![ValType::I32; 2], vec![ValType::I32]);
         // create a host function
         let result = unsafe {
-            Function::create_sync_func(
-                &func_ty,
-                real_add::<Data<i32, &str>>,
-                import_module.get_host_data_mut(),
-                0,
-            )
+            Function::create_sync_func(&func_ty, real_add, import_module.get_host_data_mut(), 0)
         };
         assert!(result.is_ok());
         let host_func = result.unwrap();

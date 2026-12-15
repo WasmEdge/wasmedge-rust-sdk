@@ -359,7 +359,7 @@ mod tests {
         assert_eq!(value.ty(), ValType::FuncRef);
 
         // call set_data to store a function reference at the given index of the table instance
-        let result = table.set_data(WasmValue::from_func_ref((&host_func).into()), 3);
+        let result = table.set_data(WasmValue::from_func_ref(&host_func), 3);
         assert!(result.is_ok());
         // call get_data to recover the function reference from the value at the given index of the table instance
         let result = table.get_data(3);
