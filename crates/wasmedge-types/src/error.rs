@@ -398,7 +398,7 @@ pub enum CoreLoadError {
 /// The error type for the validation phase from WasmEdge Core.
 #[derive(Error, Clone, Debug, PartialEq, Eq)]
 pub enum CoreValidationError {
-    #[error("alignment must not be larger than natural")]
+    #[error("atomic alignment must be natural")]
     InvalidAlignment,
     #[error("type mismatch")]
     TypeCheckFailed,
@@ -428,11 +428,11 @@ pub enum CoreValidationError {
     ConstExprRequired,
     #[error("duplicate export name")]
     DupExportName,
-    #[error("global is immutable")]
+    #[error("immutable global")]
     ImmutableGlobal,
-    #[error("field is immutable")]
+    #[error("immutable field")]
     ImmutableField,
-    #[error("array is immutable")]
+    #[error("immutable array")]
     ImmutableArray,
     #[error("invalid result arity")]
     InvalidResultArity,

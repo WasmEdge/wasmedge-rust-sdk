@@ -711,3 +711,61 @@ where
         ffi::WasmEdge_Driver_UniTool(c_args.len() as std::os::raw::c_int, c_args.as_mut_ptr())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The error codes of the linked runtime, read from the bindings generated for it.
+    ///
+    /// The codes are `u32`, which `WasmEdge_ResultGen` takes and `WasmEdge_ResultGetCode` returns.
+    /// `ffi::WasmEdge_ErrCode` is a C enum, which bindgen makes `u32` here but `i32` on MSVC.
+    fn runtime_error_codes() -> Vec<(String, u32)> {
+        // Dropping the whitespace keeps the parse independent of how the bindings are formatted.
+        let bindings: String = include_str!(concat!(env!("OUT_DIR"), "/wasmedge.rs"))
+            .split_whitespace()
+            .collect();
+        let codes: Vec<_> = bindings
+            .split("pubconstWasmEdge_ErrCode_")
+            .skip(1)
+            .filter_map(|item| {
+                let (name, rest) = item.split_once(":WasmEdge_ErrCode=")?;
+                let (value, _) = rest.split_once(';')?;
+                Some((name.to_owned(), value.parse().ok()?))
+            })
+            .collect();
+        assert!(!codes.is_empty(), "found no error codes in the bindings");
+        codes
+    }
+
+    fn wasm_result(code: u32) -> WasmEdge_Result {
+        unsafe { ffi::WasmEdge_ResultGen(ffi::WasmEdge_ErrCategory_WASM, code) }
+    }
+
+    /// The variant `check` turns the code into, or `None` for success and unmapped codes.
+    fn core_error(code: u32) -> Option<CoreError> {
+        match *check(wasm_result(code)).err()? {
+            WasmEdgeError::Core(CoreError::UnknownError(_)) => None,
+            WasmEdgeError::Core(err) => Some(err),
+            err => panic!("error code {code:#06x} became {err:?}"),
+        }
+    }
+
+    #[test]
+    fn test_core_error_messages_match_the_runtime() {
+        // The SDK has always worded these its own way.
+        let own_wording = ["IllegalPath", "ReadError"];
+        let mismatches: Vec<_> = runtime_error_codes()
+            .into_iter()
+            .filter(|(name, _)| !own_wording.contains(&name.as_str()))
+            .filter_map(|(name, code)| {
+                let message = core_error(code)?.to_string();
+                let expected =
+                    unsafe { CStr::from_ptr(ffi::WasmEdge_ResultGetMessage(wasm_result(code))) };
+                let expected = expected.to_str().unwrap();
+                (message != expected).then(|| format!("{name}: {message:?}, not {expected:?}"))
+            })
+            .collect();
+        assert!(mismatches.is_empty(), "{mismatches:#?}");
+    }
+}
