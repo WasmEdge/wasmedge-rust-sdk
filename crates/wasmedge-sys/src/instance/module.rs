@@ -3,7 +3,7 @@ use crate::{
     ffi::{self},
     instance::{global::InnerGlobal, memory::InnerMemory, table::InnerTable},
     types::WasmEdgeString,
-    utils::check,
+    utils::{check, list},
     FuncRef, Function, Global, Memory, Table, WasmEdgeResult,
 };
 
@@ -212,15 +212,11 @@ pub trait AsInstance {
         let len_func_names = self.func_len();
         match len_func_names > 0 {
             true => {
-                let mut func_names = Vec::with_capacity(len_func_names as usize);
-                unsafe {
-                    ffi::WasmEdge_ModuleInstanceListFunction(
-                        self.as_ptr(),
-                        func_names.as_mut_ptr(),
-                        len_func_names,
-                    );
-                    func_names.set_len(len_func_names as usize);
-                }
+                let func_names = unsafe {
+                    list(len_func_names, |ptr, len| {
+                        ffi::WasmEdge_ModuleInstanceListFunction(self.as_ptr(), ptr, len)
+                    })
+                };
 
                 let names = func_names
                     .into_iter()
@@ -294,15 +290,11 @@ pub trait AsInstance {
         let len_table_names = self.table_len();
         match len_table_names > 0 {
             true => {
-                let mut table_names = Vec::with_capacity(len_table_names as usize);
-                unsafe {
-                    ffi::WasmEdge_ModuleInstanceListTable(
-                        self.as_ptr(),
-                        table_names.as_mut_ptr(),
-                        len_table_names,
-                    );
-                    table_names.set_len(len_table_names as usize);
-                }
+                let table_names = unsafe {
+                    list(len_table_names, |ptr, len| {
+                        ffi::WasmEdge_ModuleInstanceListTable(self.as_ptr(), ptr, len)
+                    })
+                };
 
                 let names = table_names
                     .into_iter()
@@ -324,15 +316,11 @@ pub trait AsInstance {
         let len_mem_names = self.mem_len();
         match len_mem_names > 0 {
             true => {
-                let mut mem_names = Vec::with_capacity(len_mem_names as usize);
-                unsafe {
-                    ffi::WasmEdge_ModuleInstanceListMemory(
-                        self.as_ptr(),
-                        mem_names.as_mut_ptr(),
-                        len_mem_names,
-                    );
-                    mem_names.set_len(len_mem_names as usize);
-                }
+                let mem_names = unsafe {
+                    list(len_mem_names, |ptr, len| {
+                        ffi::WasmEdge_ModuleInstanceListMemory(self.as_ptr(), ptr, len)
+                    })
+                };
 
                 let names = mem_names
                     .into_iter()
@@ -354,15 +342,11 @@ pub trait AsInstance {
         let len_global_names = self.global_len();
         match len_global_names > 0 {
             true => {
-                let mut global_names = Vec::with_capacity(len_global_names as usize);
-                unsafe {
-                    ffi::WasmEdge_ModuleInstanceListGlobal(
-                        self.as_ptr(),
-                        global_names.as_mut_ptr(),
-                        len_global_names,
-                    );
-                    global_names.set_len(len_global_names as usize);
-                }
+                let global_names = unsafe {
+                    list(len_global_names, |ptr, len| {
+                        ffi::WasmEdge_ModuleInstanceListGlobal(self.as_ptr(), ptr, len)
+                    })
+                };
 
                 let names = global_names
                     .into_iter()

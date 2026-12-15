@@ -1,7 +1,7 @@
 //! Defines WasmEdge AST Module, Export, and Import structs.
 
 use super::ffi;
-use crate::{types::WasmEdgeLimit, WasmEdgeResult};
+use crate::{types::WasmEdgeLimit, utils::list, WasmEdgeResult};
 use std::{borrow::Cow, ffi::CStr};
 use wasmedge_types::{
     error::{ExportError, ImportError, WasmEdgeError},
@@ -32,11 +32,11 @@ impl Module {
     /// Returns the types of wasm imports in the [Module].
     pub fn imports(&self) -> Vec<ImportType<'_>> {
         let size = self.count_of_imports();
-        let mut returns = Vec::with_capacity(size as usize);
-        unsafe {
-            ffi::WasmEdge_ASTModuleListImports(self.inner.0, returns.as_mut_ptr(), size);
-            returns.set_len(size as usize);
-        }
+        let returns = unsafe {
+            list(size, |ptr, len| {
+                ffi::WasmEdge_ASTModuleListImports(self.inner.0, ptr, len)
+            })
+        };
 
         returns
             .into_iter()
@@ -55,11 +55,11 @@ impl Module {
     /// Returns the types of wasm exports in the [Module].
     pub fn export(&self) -> Vec<ExportType<'_>> {
         let size = self.count_of_exports();
-        let mut returns = Vec::with_capacity(size as usize);
-        unsafe {
-            ffi::WasmEdge_ASTModuleListExports(self.inner.0, returns.as_mut_ptr(), size);
-            returns.set_len(size as usize);
-        }
+        let returns = unsafe {
+            list(size, |ptr, len| {
+                ffi::WasmEdge_ASTModuleListExports(self.inner.0, ptr, len)
+            })
+        };
 
         returns
             .into_iter()
@@ -114,33 +114,23 @@ impl ImportType<'_> {
                     )))),
                     false => {
                         // get types of the arguments
-                        let args_len = unsafe {
-                            ffi::WasmEdge_FunctionTypeGetParametersLength(ctx_func_ty) as usize
+                        let args_len =
+                            unsafe { ffi::WasmEdge_FunctionTypeGetParametersLength(ctx_func_ty) };
+                        let args = unsafe {
+                            list(args_len, |ptr, len| {
+                                ffi::WasmEdge_FunctionTypeGetParameters(ctx_func_ty, ptr, len)
+                            })
                         };
-                        let mut args = Vec::with_capacity(args_len);
-                        unsafe {
-                            ffi::WasmEdge_FunctionTypeGetParameters(
-                                ctx_func_ty,
-                                args.as_mut_ptr(),
-                                args_len as u32,
-                            );
-                            args.set_len(args_len);
-                        }
                         let args: Vec<ValType> = args.into_iter().map(Into::into).collect();
 
                         // get types of the returns
-                        let returns_len = unsafe {
-                            ffi::WasmEdge_FunctionTypeGetReturnsLength(ctx_func_ty) as usize
+                        let returns_len =
+                            unsafe { ffi::WasmEdge_FunctionTypeGetReturnsLength(ctx_func_ty) };
+                        let returns = unsafe {
+                            list(returns_len, |ptr, len| {
+                                ffi::WasmEdge_FunctionTypeGetReturns(ctx_func_ty, ptr, len)
+                            })
                         };
-                        let mut returns = Vec::with_capacity(returns_len);
-                        unsafe {
-                            ffi::WasmEdge_FunctionTypeGetReturns(
-                                ctx_func_ty,
-                                returns.as_mut_ptr(),
-                                returns_len as u32,
-                            );
-                            returns.set_len(returns_len);
-                        }
                         let returns: Vec<ValType> = returns.into_iter().map(Into::into).collect();
 
                         Ok(ExternalInstanceType::Func(FuncType::new(args, returns)))
@@ -264,33 +254,23 @@ impl ExportType<'_> {
                     )))),
                     false => {
                         // get types of the arguments
-                        let args_len = unsafe {
-                            ffi::WasmEdge_FunctionTypeGetParametersLength(ctx_func_ty) as usize
+                        let args_len =
+                            unsafe { ffi::WasmEdge_FunctionTypeGetParametersLength(ctx_func_ty) };
+                        let args = unsafe {
+                            list(args_len, |ptr, len| {
+                                ffi::WasmEdge_FunctionTypeGetParameters(ctx_func_ty, ptr, len)
+                            })
                         };
-                        let mut args = Vec::with_capacity(args_len);
-                        unsafe {
-                            ffi::WasmEdge_FunctionTypeGetParameters(
-                                ctx_func_ty,
-                                args.as_mut_ptr(),
-                                args_len as u32,
-                            );
-                            args.set_len(args_len);
-                        }
                         let args: Vec<ValType> = args.into_iter().map(Into::into).collect();
 
                         // get types of the returns
-                        let returns_len = unsafe {
-                            ffi::WasmEdge_FunctionTypeGetReturnsLength(ctx_func_ty) as usize
+                        let returns_len =
+                            unsafe { ffi::WasmEdge_FunctionTypeGetReturnsLength(ctx_func_ty) };
+                        let returns = unsafe {
+                            list(returns_len, |ptr, len| {
+                                ffi::WasmEdge_FunctionTypeGetReturns(ctx_func_ty, ptr, len)
+                            })
                         };
-                        let mut returns = Vec::with_capacity(returns_len);
-                        unsafe {
-                            ffi::WasmEdge_FunctionTypeGetReturns(
-                                ctx_func_ty,
-                                returns.as_mut_ptr(),
-                                returns_len as u32,
-                            );
-                            returns.set_len(returns_len);
-                        }
                         let returns: Vec<ValType> = returns.into_iter().map(Into::into).collect();
 
                         Ok(ExternalInstanceType::Func(FuncType::new(args, returns)))

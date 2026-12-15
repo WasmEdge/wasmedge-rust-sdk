@@ -2,6 +2,7 @@
 
 use crate::{
     ffi::{self},
+    utils::list,
     CallingFrame, Instance, WasmEdgeResult, WasmValue,
 };
 use core::ffi::c_void;
@@ -318,11 +319,11 @@ impl FuncTypeOwn {
     /// Returns an Iterator of the arguments of a [Function].
     pub(crate) fn params_type_iter(&self) -> impl Iterator<Item = ValType> {
         let len = self.params_len();
-        let mut types = Vec::with_capacity(len as usize);
-        unsafe {
-            ffi::WasmEdge_FunctionTypeGetParameters(self.inner.0, types.as_mut_ptr(), len);
-            types.set_len(len as usize);
-        }
+        let types = unsafe {
+            list(len, |ptr, len| {
+                ffi::WasmEdge_FunctionTypeGetParameters(self.inner.0, ptr, len)
+            })
+        };
 
         types.into_iter().map(Into::into)
     }
@@ -335,11 +336,11 @@ impl FuncTypeOwn {
     /// Returns an Iterator of the return types of a [Function].
     pub(crate) fn returns_type_iter(&self) -> impl Iterator<Item = ValType> {
         let len = self.returns_len();
-        let mut types = Vec::with_capacity(len as usize);
-        unsafe {
-            ffi::WasmEdge_FunctionTypeGetReturns(self.inner.0, types.as_mut_ptr(), len);
-            types.set_len(len as usize);
-        }
+        let types = unsafe {
+            list(len, |ptr, len| {
+                ffi::WasmEdge_FunctionTypeGetReturns(self.inner.0, ptr, len)
+            })
+        };
 
         types.into_iter().map(Into::into)
     }

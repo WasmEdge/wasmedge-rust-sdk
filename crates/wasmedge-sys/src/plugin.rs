@@ -2,7 +2,10 @@
 
 use super::ffi;
 use crate::{
-    instance::module::InnerInstance, types::WasmEdgeString, utils, Instance, WasmEdgeResult,
+    instance::module::InnerInstance,
+    types::WasmEdgeString,
+    utils::{self, list},
+    Instance, WasmEdgeResult,
 };
 
 use std::ffi::CString;
@@ -64,12 +67,8 @@ impl PluginManager {
     /// Returns the names of all loaded plugins.
     pub fn names() -> Vec<String> {
         let count = Self::count();
-        let mut names = Vec::with_capacity(count as usize);
-
-        unsafe {
-            ffi::WasmEdge_PluginListPlugins(names.as_mut_ptr(), count);
-            names.set_len(count as usize);
-        };
+        // another thread can load plug-ins after the count
+        let names = unsafe { list(count, |ptr, len| ffi::WasmEdge_PluginListPlugins(ptr, len)) };
 
         names.into_iter().map(|x| x.into()).collect::<Vec<String>>()
     }
@@ -172,12 +171,11 @@ impl Plugin {
     /// Returns the names of all module instances in this plugin.
     pub fn mod_names(&self) -> Vec<String> {
         let count = self.mod_count();
-        let mut names = Vec::with_capacity(count as usize);
-
-        unsafe {
-            ffi::WasmEdge_PluginListModule(self.inner.0, names.as_mut_ptr(), count);
-            names.set_len(count as usize);
-        }
+        let names = unsafe {
+            list(count, |ptr, len| {
+                ffi::WasmEdge_PluginListModule(self.inner.0, ptr, len)
+            })
+        };
 
         names.into_iter().map(|x| x.into()).collect::<Vec<String>>()
     }

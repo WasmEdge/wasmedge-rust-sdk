@@ -63,6 +63,22 @@ pub(crate) fn check(result: WasmEdge_Result) -> WasmEdgeResult<()> {
     }
 }
 
+/// Returns the items that a C list function `fill` writes into room for `len` of them.
+///
+/// Such a function returns how many items there are, which can differ from `len`, and writes
+/// only the first of them that fit, so the list holds no more than both.
+///
+/// # Safety
+///
+/// `fill` must write no more than `len` items at the pointer it is given, and initialize the
+/// first `len.min(n)` of them, where `n` is what it returns.
+pub(crate) unsafe fn list<T>(len: u32, fill: impl FnOnce(*mut T, u32) -> u32) -> Vec<T> {
+    let mut items = Vec::with_capacity(len as usize);
+    let count = fill(items.as_mut_ptr(), len).min(len);
+    items.set_len(count as usize);
+    items
+}
+
 fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
     match code {
         // Success or terminated (exit and return success)
@@ -929,5 +945,29 @@ mod tests {
             let result = WasmEdge_Result::from(err);
             assert_eq!(unsafe { WasmEdge_ResultGetCode(result) }, code, "{name}");
         }
+    }
+
+    #[test]
+    fn test_list_keeps_the_items_written() {
+        // a C list function returns how many items there are, which can be fewer than the room
+        let items: Vec<u32> = unsafe {
+            list(4, |ptr: *mut u32, len| {
+                assert_eq!(len, 4);
+                ptr.write(7);
+                1
+            })
+        };
+        assert_eq!(items, [7]);
+
+        // or more, of which it writes only as many as fit
+        let items: Vec<u32> = unsafe {
+            list(2, |ptr: *mut u32, len| {
+                for i in 0..len {
+                    ptr.add(i as usize).write(i);
+                }
+                5
+            })
+        };
+        assert_eq!(items, [0, 1]);
     }
 }
