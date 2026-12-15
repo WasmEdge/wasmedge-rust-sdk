@@ -73,13 +73,13 @@ impl Table {
     /// # Error
     ///
     /// If fail to get the data, then an error is returned.
-    pub fn get_data(&self, idx: u32) -> WasmEdgeResult<WasmValue> {
+    pub fn get_data(&self, idx: u64) -> WasmEdgeResult<WasmValue> {
         let raw_val = unsafe {
             let mut data = ffi::WasmEdge_ValueGenI32(0);
             check(ffi::WasmEdge_TableInstanceGetData(
                 self.inner.0,
                 &mut data as *mut _,
-                idx.into(),
+                idx,
             ))?;
             data
         };
@@ -97,20 +97,20 @@ impl Table {
     /// # Error
     ///
     /// If fail to set data, then an error is returned.
-    pub fn set_data(&mut self, data: WasmValue, idx: u32) -> WasmEdgeResult<()> {
+    pub fn set_data(&mut self, data: WasmValue, idx: u64) -> WasmEdgeResult<()> {
         unsafe {
             check(ffi::WasmEdge_TableInstanceSetData(
                 self.inner.0,
                 data.as_raw(),
-                idx.into(),
+                idx,
             ))
         }
     }
 
     /// Returns the capacity of the [Table].
     ///
-    pub fn capacity(&self) -> usize {
-        unsafe { ffi::WasmEdge_TableInstanceGetSize(self.inner.0) as usize }
+    pub fn capacity(&self) -> u64 {
+        unsafe { ffi::WasmEdge_TableInstanceGetSize(self.inner.0) }
     }
 
     /// Increases the capacity of the [Table].
@@ -124,8 +124,8 @@ impl Table {
     /// # Error
     ///
     /// If fail to increase the size of the [Table], then an error is returned.
-    pub fn grow(&mut self, size: u32) -> WasmEdgeResult<()> {
-        unsafe { check(ffi::WasmEdge_TableInstanceGrow(self.inner.0, size.into())) }
+    pub fn grow(&mut self, size: u64) -> WasmEdgeResult<()> {
+        unsafe { check(ffi::WasmEdge_TableInstanceGrow(self.inner.0, size)) }
     }
 
     /// # Safety
@@ -349,6 +349,12 @@ mod tests {
         assert_eq!(func_ty.args(), &[ValType::I32, ValType::I32]);
         assert_eq!(func_ty.returns_len(), 1);
         assert_eq!(func_ty.returns(), &[ValType::I32]);
+
+        // an index past u32 does not wrap around to the element at 3
+        let far = (1 << 32) + 3;
+        assert!(table.get_data(far).is_err());
+        let value = WasmValue::from_func_ref(&host_func);
+        assert!(table.set_data(value, far).is_err());
     }
 
     #[test]
