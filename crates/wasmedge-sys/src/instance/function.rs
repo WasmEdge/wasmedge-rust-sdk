@@ -283,12 +283,16 @@ impl FuncTypeOwn {
             .map(|x| x.into())
             .collect::<Vec<ffi::WasmEdge_ValType>>();
 
+        let param_len =
+            u32::try_from(param_tys.len()).map_err(|_| WasmEdgeError::FuncTypeCreate)?;
+        let ret_len = u32::try_from(ret_tys.len()).map_err(|_| WasmEdgeError::FuncTypeCreate)?;
+
         let ctx = unsafe {
             ffi::WasmEdge_FunctionTypeCreate(
                 param_tys.as_ptr() as *const _,
-                param_tys.len() as u32,
+                param_len,
                 ret_tys.as_ptr() as *const _,
-                ret_tys.len() as u32,
+                ret_len,
             )
         };
         match ctx.is_null() {

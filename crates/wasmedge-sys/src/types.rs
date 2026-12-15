@@ -2,7 +2,6 @@
 
 use crate::{ffi, instance::function::AsFunc, FuncRef, Function, WasmEdgeResult};
 use core::ffi::c_void;
-use std::ffi::CString;
 use wasmedge_types::{MemoryType, RefType, TableType, ValType};
 
 #[derive(Debug, Clone)]
@@ -121,17 +120,11 @@ impl WasmEdgeString {
 }
 impl<T: AsRef<str>> From<T> for WasmEdgeString {
     fn from(s: T) -> Self {
-        let ctx = if s.as_ref().contains('\0') {
-            let buffer = s.as_ref().as_bytes();
-            unsafe {
-                ffi::WasmEdge_StringCreateByBuffer(buffer.as_ptr() as *const _, buffer.len() as u32)
-            }
-        } else {
-            let cs = CString::new(s.as_ref()).expect(
-                "Failed to create a CString: the supplied bytes contain an internal 0 byte",
-            );
-            unsafe { ffi::WasmEdge_StringCreateByCString(cs.as_ptr()) }
-        };
+        // The C API takes the length as u32. Its C-string constructor truncates the length too,
+        // so pass the buffer with its length checked here.
+        let bytes = s.as_ref().as_bytes();
+        let len = u32::try_from(bytes.len()).expect("a WasmEdge string is at most u32::MAX bytes");
+        let ctx = unsafe { ffi::WasmEdge_StringCreateByBuffer(bytes.as_ptr() as *const _, len) };
 
         Self {
             inner: InnerWasmEdgeString(ctx),
@@ -607,6 +600,16 @@ mod tests {
         });
 
         handle.join().unwrap();
+    }
+
+    #[test]
+    #[cfg(all(unix, target_pointer_width = "64"))]
+    #[should_panic(expected = "at most u32::MAX bytes")]
+    fn test_types_string_past_u32() {
+        // SAFETY: zero bytes are valid UTF-8, and their pages are never touched
+        let s = unsafe { String::from_utf8_unchecked(vec![0u8; (1 << 32) + 1]) };
+        // the C API takes the length as u32, which must not wrap around to 1 byte
+        let _ = WasmEdgeString::from(&s);
     }
 
     #[test]

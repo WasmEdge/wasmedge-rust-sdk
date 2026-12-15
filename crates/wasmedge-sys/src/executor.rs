@@ -16,7 +16,7 @@ use crate::{
 };
 #[cfg(all(target_os = "linux", not(target_env = "musl")))]
 use std::os::raw::c_void;
-use wasmedge_types::error::WasmEdgeError;
+use wasmedge_types::error::{CoreError, CoreExecutionError, WasmEdgeError};
 
 #[cfg(all(target_os = "linux", not(target_env = "musl")))]
 pub(crate) struct JmpState {
@@ -166,6 +166,7 @@ impl Executor {
         params: impl IntoIterator<Item = WasmValue>,
     ) -> WasmEdgeResult<Vec<WasmValue>> {
         let raw_params = params.into_iter().map(|x| x.as_raw()).collect::<Vec<_>>();
+        let param_len = param_len(&raw_params)?;
 
         // get the length of the function's returns
         let func_ty = func
@@ -179,7 +180,7 @@ impl Executor {
                 self.inner.0,
                 func.get_func_raw(),
                 raw_params.as_ptr(),
-                raw_params.len() as u32,
+                param_len,
                 returns.as_mut_ptr(),
                 returns_len as u32,
             ))?;
@@ -214,6 +215,7 @@ impl Executor {
         use wasmedge_types::error;
 
         let raw_params = params.into_iter().map(|x| x.as_raw()).collect::<Vec<_>>();
+        let param_len = param_len(&raw_params)?;
         // get the length of the function's returns
         let func_ty = func
             .ty()
@@ -255,7 +257,7 @@ impl Executor {
                         self.inner.0,
                         func.get_func_raw(),
                         raw_params.as_ptr(),
-                        raw_params.len() as u32,
+                        param_len,
                         returns.as_mut_ptr(),
                         returns_len as u32,
                     ));
@@ -351,6 +353,7 @@ impl Executor {
         params: impl IntoIterator<Item = WasmValue>,
     ) -> WasmEdgeResult<Vec<WasmValue>> {
         let raw_params = params.into_iter().map(|x| x.as_raw()).collect::<Vec<_>>();
+        let param_len = param_len(&raw_params)?;
 
         // get the length of the function's returns
         let func_ty = func_ref.ty().unwrap();
@@ -362,7 +365,7 @@ impl Executor {
                 self.inner.0,
                 func_ref.get_func_raw(),
                 raw_params.as_ptr(),
-                raw_params.len() as u32,
+                param_len,
                 returns.as_mut_ptr(),
                 returns_len as u32,
             ))?;
@@ -398,6 +401,16 @@ impl Executor {
             .await
             .unwrap()
     }
+}
+
+/// Returns the count of `params` as the C API takes it: a call with more parameters than that
+/// matches no function signature.
+fn param_len(params: &[ffi::WasmEdge_Value]) -> WasmEdgeResult<u32> {
+    u32::try_from(params.len()).map_err(|_| {
+        Box::new(WasmEdgeError::Core(CoreError::Execution(
+            CoreExecutionError::FuncSigMismatch,
+        )))
+    })
 }
 
 impl Executor {

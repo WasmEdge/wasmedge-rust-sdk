@@ -121,6 +121,8 @@ impl Loader {
     /// ```
     pub fn from_bytes(&self, bytes: impl AsRef<[u8]>) -> WasmEdgeResult<Arc<Module>> {
         let bytes = bytes.as_ref();
+        // the C API takes at most u32::MAX bytes
+        let len = u32::try_from(bytes.len()).map_err(|_| WasmEdgeError::ModuleCreate)?;
         let mut mod_ctx: *mut ffi::WasmEdge_ASTModuleContext = std::ptr::null_mut();
 
         unsafe {
@@ -128,7 +130,7 @@ impl Loader {
                 self.inner.0,
                 &mut mod_ctx,
                 bytes.as_ptr(),
-                bytes.len() as u32,
+                len,
             ))?;
         }
 
@@ -239,6 +241,20 @@ mod tests {
                 )))
             );
         }
+    }
+
+    #[test]
+    #[cfg(all(unix, target_pointer_width = "64"))]
+    fn test_loader_rejects_a_buffer_past_u32() {
+        // an empty module, then zeroed pages that are never touched
+        let mut bytes = vec![0u8; (1 << 32) + 8];
+        bytes[..8].copy_from_slice(b"\0asm\x01\0\0\0");
+        let loader = Loader::create(None).unwrap();
+        assert!(loader.from_bytes(&bytes[..8]).is_ok());
+
+        // the C API takes the length as u32, which must not wrap around to the 8 bytes
+        let result = loader.from_bytes(&bytes);
+        assert_eq!(result.unwrap_err(), Box::new(WasmEdgeError::ModuleCreate));
     }
 
     #[test]

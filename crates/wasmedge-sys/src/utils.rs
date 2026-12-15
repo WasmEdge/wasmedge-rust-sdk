@@ -775,6 +775,11 @@ pub fn version_string() -> String {
     }
 }
 
+/// Returns the count of `args` as the `argc` of the C API.
+fn argc(args: &[*const std::os::raw::c_char]) -> std::os::raw::c_int {
+    std::os::raw::c_int::try_from(args.len()).expect("too many arguments for the C API")
+}
+
 /// Triggers the WasmEdge AOT compiler tool
 pub fn driver_aot_compiler<I, V>(args: I) -> i32
 where
@@ -793,9 +798,7 @@ where
         .map(|arg| arg.as_ptr())
         .collect::<Vec<*const std::os::raw::c_char>>();
 
-    unsafe {
-        ffi::WasmEdge_Driver_Compiler(c_args.len() as std::os::raw::c_int, c_args.as_mut_ptr())
-    }
+    unsafe { ffi::WasmEdge_Driver_Compiler(argc(&c_args), c_args.as_mut_ptr()) }
 }
 
 /// Triggers the WasmEdge runtime tool
@@ -816,7 +819,7 @@ where
         .map(|arg| arg.as_ptr())
         .collect::<Vec<*const std::os::raw::c_char>>();
 
-    unsafe { ffi::WasmEdge_Driver_Tool(c_args.len() as std::os::raw::c_int, c_args.as_mut_ptr()) }
+    unsafe { ffi::WasmEdge_Driver_Tool(argc(&c_args), c_args.as_mut_ptr()) }
 }
 
 /// Triggers the WasmEdge unified tool
@@ -837,9 +840,7 @@ where
         .map(|arg| arg.as_ptr())
         .collect::<Vec<*const std::os::raw::c_char>>();
 
-    unsafe {
-        ffi::WasmEdge_Driver_UniTool(c_args.len() as std::os::raw::c_int, c_args.as_mut_ptr())
-    }
+    unsafe { ffi::WasmEdge_Driver_UniTool(argc(&c_args), c_args.as_mut_ptr()) }
 }
 
 #[cfg(test)]

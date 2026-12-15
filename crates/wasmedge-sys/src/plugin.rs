@@ -52,7 +52,7 @@ impl PluginManager {
             .collect();
         let c_strs: Vec<*const ::std::os::raw::c_char> =
             c_args.iter().map(|x| x.as_ptr()).collect();
-        let len = c_strs.len() as u32;
+        let len = u32::try_from(c_strs.len()).expect("too many WASI-NN preloads for the C API");
         unsafe { ffi::WasmEdge_PluginInitWASINN(c_strs.as_ptr(), len) }
     }
 
@@ -143,15 +143,11 @@ impl PluginManager {
             None => vec![],
         };
         let mut p_cmds: Vec<_> = cstr_cmds.iter().map(|x| x.as_ptr()).collect();
-        let p_cmds_len = p_cmds.len();
+        let p_cmds_len = u32::try_from(p_cmds.len()).expect("too many commands for the C API");
         p_cmds.push(std::ptr::null());
 
         unsafe {
-            ffi::WasmEdge_ModuleInstanceInitWasmEdgeProcess(
-                p_cmds.as_ptr(),
-                p_cmds_len as u32,
-                allowed,
-            )
+            ffi::WasmEdge_ModuleInstanceInitWasmEdgeProcess(p_cmds.as_ptr(), p_cmds_len, allowed)
         }
     }
 }
@@ -460,6 +456,10 @@ impl PluginDescriptor {
         // module description
         let desc = std::ffi::CString::new(desc.as_ref()).map_err(WasmEdgeError::FoundNulByte)?;
 
+        // the C API counts the descriptors in u32
+        let count = u32::try_from(self.module_descriptors.len() + 1).map_err(|_| {
+            WasmEdgeError::Operation("too many module descriptors for the C API".into())
+        })?;
         self.module_descriptors
             .push(ffi::WasmEdge_ModuleDescriptor {
                 Name: name.as_ptr(),
@@ -468,7 +468,7 @@ impl PluginDescriptor {
             });
         self.module_descriptors_name_desc.push((name, desc));
 
-        self.inner.ModuleCount = self.module_descriptors.len() as u32;
+        self.inner.ModuleCount = count;
         self.inner.ModuleDescriptions = self.module_descriptors.as_mut_ptr();
 
         Ok(self)
@@ -484,6 +484,10 @@ impl PluginDescriptor {
 
         let desc = std::ffi::CString::new(desc.as_ref()).map_err(WasmEdgeError::FoundNulByte)?;
 
+        // the C API counts the options in u32
+        let count = u32::try_from(self.program_options.len() + 1).map_err(|_| {
+            WasmEdgeError::Operation("too many program options for the C API".into())
+        })?;
         self.program_options.push(ffi::WasmEdge_ProgramOption {
             Name: name.as_ptr(),
             Description: desc.as_ptr(),
@@ -493,7 +497,7 @@ impl PluginDescriptor {
         });
         self.program_options_name_desc.push((name, desc));
 
-        self.inner.ProgramOptionCount = self.program_options.len() as u32;
+        self.inner.ProgramOptionCount = count;
         self.inner.ProgramOptions = self.program_options.as_mut_ptr();
 
         Ok(self)

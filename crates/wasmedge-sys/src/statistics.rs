@@ -66,12 +66,12 @@ impl Statistics {
     ///
     /// * `cost_table` - The slice of cost table.
     pub fn set_cost_table(&mut self, cost_table: impl AsRef<[u64]>) {
+        let cost_table = cost_table.as_ref();
+        // The C API takes at most u32::MAX costs, and WasmEdge reads the cost of an instruction
+        // at its opcode, below 65536, so the costs past that are never read.
+        let len = u32::try_from(cost_table.len()).unwrap_or(u32::MAX);
         unsafe {
-            ffi::WasmEdge_StatisticsSetCostTable(
-                self.inner.0,
-                cost_table.as_ref().as_ptr() as *mut _,
-                cost_table.as_ref().len() as u32,
-            )
+            ffi::WasmEdge_StatisticsSetCostTable(self.inner.0, cost_table.as_ptr() as *mut _, len)
         }
     }
 

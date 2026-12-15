@@ -643,7 +643,7 @@ impl WasiModule {
             None => vec![],
         };
         let mut p_args: Vec<_> = cstr_args.iter().map(|x| x.as_ptr()).collect();
-        let p_args_len = p_args.len();
+        let p_args_len = u32::try_from(p_args.len()).map_err(|_| WasmEdgeError::ImportObjCreate)?;
         p_args.push(std::ptr::null());
 
         // parse envs
@@ -655,7 +655,7 @@ impl WasiModule {
             None => vec![],
         };
         let mut p_envs: Vec<_> = cstr_envs.iter().map(|x| x.as_ptr()).collect();
-        let p_envs_len = p_envs.len();
+        let p_envs_len = u32::try_from(p_envs.len()).map_err(|_| WasmEdgeError::ImportObjCreate)?;
         p_envs.push(std::ptr::null());
 
         // parse preopens
@@ -667,7 +667,8 @@ impl WasiModule {
             None => vec![],
         };
         let mut p_preopens: Vec<_> = cstr_preopens.iter().map(|x| x.as_ptr()).collect();
-        let p_preopens_len = p_preopens.len();
+        let p_preopens_len =
+            u32::try_from(p_preopens.len()).map_err(|_| WasmEdgeError::ImportObjCreate)?;
         p_preopens.push(std::ptr::null());
 
         let ctx = unsafe {
@@ -675,11 +676,11 @@ impl WasiModule {
                 Some([stdin_fd, stdout_fd, stderr_fd]) => {
                     ffi::WasmEdge_ModuleInstanceCreateWASIWithFds(
                         p_args.as_ptr(),
-                        p_args_len as u32,
+                        p_args_len,
                         p_envs.as_ptr(),
-                        p_envs_len as u32,
+                        p_envs_len,
                         p_preopens.as_ptr(),
-                        p_preopens_len as u32,
+                        p_preopens_len,
                         stdin_fd,
                         stdout_fd,
                         stderr_fd,
@@ -687,11 +688,11 @@ impl WasiModule {
                 }
                 None => ffi::WasmEdge_ModuleInstanceCreateWASI(
                     p_args.as_ptr(),
-                    p_args_len as u32,
+                    p_args_len,
                     p_envs.as_ptr(),
-                    p_envs_len as u32,
+                    p_envs_len,
                     p_preopens.as_ptr(),
-                    p_preopens_len as u32,
+                    p_preopens_len,
                 ),
             }
         };
@@ -732,7 +733,7 @@ impl WasiModule {
             None => vec![],
         };
         let mut p_args: Vec<_> = cstr_args.iter().map(|x| x.as_ptr()).collect();
-        let p_args_len = p_args.len();
+        let p_args_len = u32::try_from(p_args.len()).expect("too many WASI args for the C API");
         p_args.push(std::ptr::null());
 
         // parse envs
@@ -744,7 +745,7 @@ impl WasiModule {
             None => vec![],
         };
         let mut p_envs: Vec<_> = cstr_envs.iter().map(|x| x.as_ptr()).collect();
-        let p_envs_len = p_envs.len();
+        let p_envs_len = u32::try_from(p_envs.len()).expect("too many WASI envs for the C API");
         p_envs.push(std::ptr::null());
 
         // parse preopens
@@ -756,18 +757,19 @@ impl WasiModule {
             None => vec![],
         };
         let mut p_preopens: Vec<_> = cstr_preopens.iter().map(|x| x.as_ptr()).collect();
-        let p_preopens_len = p_preopens.len();
+        let p_preopens_len =
+            u32::try_from(p_preopens.len()).expect("too many WASI preopens for the C API");
         p_preopens.push(std::ptr::null());
 
         unsafe {
             ffi::WasmEdge_ModuleInstanceInitWASI(
                 self.0.as_ptr() as *mut _,
                 p_args.as_ptr(),
-                p_args_len as u32,
+                p_args_len,
                 p_envs.as_ptr(),
-                p_envs_len as u32,
+                p_envs_len,
                 p_preopens.as_ptr(),
-                p_preopens_len as u32,
+                p_preopens_len,
             )
         };
     }
