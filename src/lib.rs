@@ -69,7 +69,7 @@
 //!
 //! | os    | libc    | architecture        | linking type    |
 //! | :---: | :-----: | :-----------------: | :-------------: |
-//! | macos | -       | `aarch64`           | dynamic         |
+//! | macos | -       | `aarch64`           | static, dynamic |
 //! | linux | `glibc` | `x86_64`, `aarch64` | static, dynamic |
 //! | linux | `musl`  | `x86_64`, `aarch64` | static          |
 //!

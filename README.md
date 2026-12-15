@@ -130,7 +130,7 @@ The following architectures are supported for automatic downloads:
 
   | os    | libc    | architecture        | linking type    |
   | :---: | :-----: | :-----------------: | :-------------: |
-  | macos | -       | `aarch64`           | dynamic         |
+  | macos | -       | `aarch64`           | static, dynamic |
   | linux | `glibc` | `x86_64`, `aarch64` | static, dynamic |
   | linux | `musl`  | `x86_64`, `aarch64` | static          |
 
@@ -163,11 +163,12 @@ apk add zstd-dev fmt-dev
 cargo build --release
 
 # Check that libwasmedge is not a dynamic dependency
-ldd target/release/your_app | grep wasmedge
-# Should return nothing (no libwasmedge.so dependency)
+ldd target/release/your_app | grep wasmedge      # Linux
+otool -L target/release/your_app | grep wasmedge # macOS
+# Should return nothing (no libwasmedge dependency)
 ```
 
-**Note:** Static linking is only supported on Linux (glibc and musl). macOS currently only supports dynamic linking.
+**Note:** Static linking is supported on Linux (glibc and musl) and on macOS (`aarch64`). macOS needs none of the build requirements above.
 
 This crate uses `rust-bindgen` during the build process. If you would like to use an external `rust-bindgen` you can set the `WASMEDGE_RUST_BINDGEN_PATH` environment variable to the `bindgen` executable path. This is particularly useful in systems like Alpine Linux (see [rust-lang/rust-bindgen#2360](https://github.com/rust-lang/rust-bindgen/issues/2360#issuecomment-1595869379), [rust-lang/rust-bindgen#2333](https://github.com/rust-lang/rust-bindgen/issues/2333)).
 
