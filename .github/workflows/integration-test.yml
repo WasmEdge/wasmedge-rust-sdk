@@ -59,14 +59,14 @@ jobs:
             https://raw.githubusercontent.com/WasmEdge/WasmEdge/master/utils/install_v2.sh
           bash /tmp/wasmedge-install.sh -v "${WASMEDGE_VERSION}" -p "$HOME/.wasmedge"
           "$HOME/.wasmedge/bin/wasmedge" --version
-          echo "WASMEDGE_DIR=$HOME/.wasmedge" >> $GITHUB_ENV
-          echo "$HOME/.wasmedge/bin" >> $GITHUB_PATH
-          echo "LD_LIBRARY_PATH=$HOME/.wasmedge/lib:$LD_LIBRARY_PATH" >> $GITHUB_ENV
+          echo "WASMEDGE_DIR=$HOME/.wasmedge" >> "$GITHUB_ENV"
+          echo "$HOME/.wasmedge/bin" >> "$GITHUB_PATH"
+          echo "LD_LIBRARY_PATH=$HOME/.wasmedge/lib:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
 
       - name: Verify WasmEdge installation
         run: |
           wasmedge --version
-          ls -la $HOME/.wasmedge/lib/
+          ls -la "$HOME/.wasmedge/lib/"
 
       - name: Build SDK
         run: cargo build --release
@@ -131,14 +131,14 @@ jobs:
             https://raw.githubusercontent.com/WasmEdge/WasmEdge/master/utils/install_v2.sh
           bash /tmp/wasmedge-install.sh -v "${WASMEDGE_VERSION}" -p "$HOME/.wasmedge"
           "$HOME/.wasmedge/bin/wasmedge" --version
-          echo "WASMEDGE_DIR=$HOME/.wasmedge" >> $GITHUB_ENV
-          echo "$HOME/.wasmedge/bin" >> $GITHUB_PATH
-          echo "DYLD_LIBRARY_PATH=$HOME/.wasmedge/lib:$DYLD_LIBRARY_PATH" >> $GITHUB_ENV
+          echo "WASMEDGE_DIR=$HOME/.wasmedge" >> "$GITHUB_ENV"
+          echo "$HOME/.wasmedge/bin" >> "$GITHUB_PATH"
+          echo "DYLD_LIBRARY_PATH=$HOME/.wasmedge/lib:$DYLD_LIBRARY_PATH" >> "$GITHUB_ENV"
 
       - name: Verify WasmEdge installation
         run: |
           wasmedge --version
-          ls -la $HOME/.wasmedge/lib/
+          ls -la "$HOME/.wasmedge/lib/"
 
       - name: Build SDK
         run: cargo build --release
@@ -262,7 +262,9 @@ jobs:
         run: |
           echo "Checking dynamic dependencies of the example binary..."
           ldd target/release/examples/run_wasm || true
-          if ldd target/release/examples/run_wasm 2>/dev/null | grep -q "libwasmedge"; then
+          # grep the captured output: in pipefail mode, grep -q can end the pipe early
+          deps=$(ldd target/release/examples/run_wasm 2>/dev/null || true)
+          if grep -q "libwasmedge" <<< "$deps"; then
             echo "ERROR: Binary has dynamic dependency on libwasmedge"
             exit 1
           fi
