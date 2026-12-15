@@ -179,13 +179,13 @@ impl Config {
     /// # Argument
     ///
     /// * `count` - The page count (64KB per page).
-    pub fn set_max_memory_pages(&mut self, count: u32) {
-        unsafe { ffi::WasmEdge_ConfigureSetMaxMemoryPage(self.inner.0, count.into()) }
+    pub fn set_max_memory_pages(&mut self, count: u64) {
+        unsafe { ffi::WasmEdge_ConfigureSetMaxMemoryPage(self.inner.0, count) }
     }
 
     /// Returns the number of the memory pages available.
-    pub fn get_max_memory_pages(&self) -> u32 {
-        unsafe { ffi::WasmEdge_ConfigureGetMaxMemoryPage(self.inner.0) as u32 }
+    pub fn get_max_memory_pages(&self) -> u64 {
+        unsafe { ffi::WasmEdge_ConfigureGetMaxMemoryPage(self.inner.0) }
     }
 
     /// Limits the bytes of stack that one execution may use; going past the limit traps with
@@ -1104,9 +1104,12 @@ mod tests {
         assert!(config.reference_types_enabled());
         assert!(!config.gc_enabled());
 
-        // set maximum memory pages
+        // set maximum memory pages, up to the u64 that memory64 needs
         config.set_max_memory_pages(10);
         assert_eq!(config.get_max_memory_pages(), 10);
+        config.set_max_memory_pages(1 << 32);
+        assert_eq!(config.get_max_memory_pages(), 1 << 32);
+        config.set_max_memory_pages(10);
 
         // set the stack size limit
         config.set_max_stack_size(1 << 20);

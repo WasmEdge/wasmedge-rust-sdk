@@ -163,7 +163,7 @@ pub struct Config {
 }
 impl Config {
     /// Returns the number of the memory pages available.
-    pub fn max_memory_pages(&self) -> u32 {
+    pub fn max_memory_pages(&self) -> u64 {
         self.inner.get_max_memory_pages()
     }
 
@@ -957,7 +957,7 @@ impl Default for CompilerConfigOptions {
 /// - `max_stack_size` limits the bytes of stack that one execution may use.
 #[derive(Debug, Clone, Copy)]
 pub struct RuntimeConfigOptions {
-    max_memory_pages: u32,
+    max_memory_pages: u64,
     allow_afunix: bool,
     max_stack_size: u64,
 }
@@ -981,7 +981,7 @@ impl RuntimeConfigOptions {
     /// # Argument
     ///
     /// - `count` specifies the page count (64KB per page).
-    pub fn max_memory_pages(self, count: u32) -> Self {
+    pub fn max_memory_pages(self, count: u64) -> Self {
         Self {
             max_memory_pages: count,
             ..self
@@ -1455,5 +1455,13 @@ mod tests {
         );
         assert!(!config.time_measuring_enabled());
         assert_eq!(config_copied.max_memory_pages(), 1024);
+
+        // a page count past u32, which memory64 can use
+        let runtime_config = RuntimeConfigOptions::default().max_memory_pages(1 << 32);
+        let config = ConfigBuilder::new(CommonConfigOptions::default())
+            .with_runtime_config(runtime_config)
+            .build()
+            .unwrap();
+        assert_eq!(config.max_memory_pages(), 1 << 32);
     }
 }
