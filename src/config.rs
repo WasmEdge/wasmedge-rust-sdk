@@ -785,8 +785,9 @@ impl CommonConfigOptions {
     /// ignored. Since WasmEdge 0.17.2, the other modes reject shared-library WASM artifacts
     /// instead of reloading their embedded WASM.
     ///
-    /// WasmEdge compiles in [RunMode::Jit] only through its VM API (`WasmEdge_VM*`), which this
-    /// SDK does not use, so the WASM is interpreted in that mode.
+    /// JIT support is not designed yet: WasmEdge compiles in [RunMode::Jit] only through its VM
+    /// API (`WasmEdge_VM*`), which this SDK does not use, so the WASM is interpreted in that mode.
+    /// The mode is deprecated because it cannot be used until that support is designed.
     ///
     /// # Argument
     ///

@@ -234,11 +234,13 @@ impl From<CompilerOutputFormat> for i32 {
 ///
 /// Since WasmEdge 0.17.0, the runtime no longer executes the AOT-compiled
 /// code embedded in a WASM file by default for safety reasons. The execution
-/// mode must be set explicitly to enable the JIT or AOT execution.
+/// mode must be set explicitly to enable the AOT execution.
 ///
+/// JIT support is not designed yet in `wasmedge-sys` and `wasmedge-sdk`:
 /// WasmEdge compiles in the JIT mode only through its VM API (`WasmEdge_VM*`),
-/// which neither `wasmedge-sys` nor `wasmedge-sdk` uses: their executor
-/// interprets the WASM in that mode.
+/// which neither crate uses, so their executor interprets the WASM in that
+/// mode. [RunMode::Jit] exists, but is deprecated because it cannot be used
+/// until that support is designed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RunMode {
     /// Executes WASM in the interpreter. AOT-compiled code embedded in a WASM
@@ -246,8 +248,13 @@ pub enum RunMode {
     #[default]
     Interpreter,
 
-    /// Executes WASM with the just-in-time compiler. Only the WasmEdge VM API
-    /// compiles in this mode; an executor interprets the WASM.
+    /// Executes WASM with the just-in-time compiler, once JIT support is
+    /// designed. Until then, only the WasmEdge VM API compiles in this mode,
+    /// and an executor interprets the WASM.
+    #[deprecated(
+        since = "0.7.0",
+        note = "JIT support is not designed yet, so this mode cannot be used: WasmEdge compiles in the JIT mode only through its VM API, which wasmedge-sys and wasmedge-sdk do not wrap, and the WASM is interpreted"
+    )]
     Jit,
 
     /// Executes the AOT-compiled code. This is the only mode that loads AOT
@@ -255,6 +262,7 @@ pub enum RunMode {
     /// shared-library WASM artifact.
     Aot,
 }
+#[allow(deprecated)]
 impl From<u32> for RunMode {
     fn from(val: u32) -> RunMode {
         match val {
@@ -265,6 +273,7 @@ impl From<u32> for RunMode {
         }
     }
 }
+#[allow(deprecated)]
 impl From<RunMode> for u32 {
     fn from(val: RunMode) -> u32 {
         match val {
@@ -274,6 +283,7 @@ impl From<RunMode> for u32 {
         }
     }
 }
+#[allow(deprecated)]
 impl From<i32> for RunMode {
     fn from(val: i32) -> RunMode {
         match val {
@@ -284,6 +294,7 @@ impl From<i32> for RunMode {
         }
     }
 }
+#[allow(deprecated)]
 impl From<RunMode> for i32 {
     fn from(val: RunMode) -> i32 {
         match val {
