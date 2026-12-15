@@ -1,13 +1,11 @@
 //! To run this example, use the following command:
 //!
 //! ```bash
-//! cd /wasmedge-root-dir/bindings/rust/
-//!
-//! cargo run -p wasmedge-sys --example fibonacci -- --nocapture
+//! cargo run --example fibonacci
 //! ```
 //!
 
-use wasmedge_sys::{Executor, Loader, Store, Validator, WasmValue};
+use wasmedge_sys::{AsInstance, Executor, Loader, Store, Validator, WasmValue};
 use wasmedge_types::wat2wasm;
 
 #[cfg_attr(test, test)]
@@ -57,10 +55,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let module = Loader::create(None)?.from_bytes(wasm_bytes)?;
     Validator::create(None)?.validate(&module)?;
 
-    let active_instance = executor.register_active_module(&mut store, &module)?;
-    let fib = active_instance.get_func("fib")?;
+    let mut active_instance = executor.register_active_module(&mut store, &module)?;
+    let mut fib = active_instance.get_func_mut("fib")?;
 
-    let returns = executor.call_func(&fib, vec![WasmValue::from_i32(5)])?;
+    let returns = executor.call_func(&mut fib, vec![WasmValue::from_i32(5)])?;
     assert_eq!(returns.len(), 1);
     assert_eq!(returns[0].to_i32(), 8);
 

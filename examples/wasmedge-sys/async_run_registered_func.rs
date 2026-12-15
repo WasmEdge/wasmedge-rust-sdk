@@ -1,16 +1,14 @@
 //! This example demonstrates how to call registered functions asynchronously.
 //!
-//! To run this example, use the following command:
+//! To run this example on Linux, use the following command:
 //!
 //! ```bash
-//! cd <wasmedge-root-dir>/bindings/rust/
-//!
-//! cargo run -p wasmedge-sys --features async --example async_run_registered_func
+//! cargo run --features async --example async_run_registered_func
 //! ```
 
 #[cfg(all(feature = "async", target_os = "linux"))]
 use wasmedge_sys::{
-    r#async::fiber::AsyncState, Config, Executor, Loader, Store, Validator, WasmValue,
+    r#async::fiber::AsyncState, AsInstance, Config, Executor, Loader, Store, Validator, WasmValue,
 };
 #[cfg(all(feature = "async", target_os = "linux"))]
 use wasmedge_types::wat2wasm;
@@ -68,22 +66,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         let module = Loader::create(Some(&config))?.from_bytes(&wasm_bytes)?;
         Validator::create(Some(&config))?.validate(&module)?;
-        let fib = executor
-            .register_named_module(&mut store, &module, "extern")?
-            .get_func("fib")?;
+        let mut named_instance = executor.register_named_module(&mut store, &module, "extern")?;
+        let mut fib = named_instance.get_func_mut("fib")?;
 
-        // async run function
+        // async run function; each call borrows the executor and the function mutably, so the calls
+        // run one after the other
         let async_state1 = AsyncState::new();
-        let fut1 = executor.call_func_async(&async_state1, &fib, vec![WasmValue::from_i32(20)]);
-        let async_state2 = AsyncState::new();
-        let fut2 = executor.call_func_async(&async_state2, &fib, vec![WasmValue::from_i32(5)]);
-
-        let returns = tokio::join!(fut1, fut2);
-
-        let (ret1, ret2) = returns;
-        let returns1 = ret1?;
+        let returns1 = executor
+            .call_func_async(&async_state1, &mut fib, vec![WasmValue::from_i32(20)])
+            .await?;
         assert_eq!(returns1[0].to_i32(), 10946);
-        let returns2 = ret2?;
+
+        let async_state2 = AsyncState::new();
+        let returns2 = executor
+            .call_func_async(&async_state2, &mut fib, vec![WasmValue::from_i32(5)])
+            .await?;
         assert_eq!(returns2[0].to_i32(), 8);
     }
 

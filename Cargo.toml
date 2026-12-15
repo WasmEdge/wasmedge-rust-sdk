@@ -66,6 +66,68 @@ required-features = ["wasi_nn"]
 name = "wasi_nn_image"
 required-features = ["wasi_nn"]
 
+# Examples of the low-level wasmedge-sys API
+
+[[example]]
+name = "async_host_func"
+path = "examples/wasmedge-sys/async_host_func.rs"
+required-features = ["async"]
+
+[[example]]
+name = "async_run_func"
+path = "examples/wasmedge-sys/async_run_func.rs"
+required-features = ["async"]
+
+[[example]]
+name = "async_run_registered_func"
+path = "examples/wasmedge-sys/async_run_registered_func.rs"
+required-features = ["async"]
+
+[[example]]
+name = "context_data_to_host_func"
+path = "examples/wasmedge-sys/context_data_to_host_func.rs"
+
+[[example]]
+name = "executor_register_active_module"
+path = "examples/wasmedge-sys/executor_register_active_module.rs"
+
+[[example]]
+name = "executor_register_named_module"
+path = "examples/wasmedge-sys/executor_register_named_module.rs"
+
+[[example]]
+name = "fibonacci"
+path = "examples/wasmedge-sys/fibonacci.rs"
+
+[[example]]
+name = "func_call_across_different_modes"
+path = "examples/wasmedge-sys/func_call_across_different_modes.rs"
+required-features = ["aot"]
+
+[[example]]
+name = "hostfunc"
+path = "examples/wasmedge-sys/hostfunc.rs"
+
+[[example]]
+name = "hostfunc2"
+path = "examples/wasmedge-sys/hostfunc2.rs"
+
+[[example]]
+name = "mdbook_example_module_instance"
+path = "examples/wasmedge-sys/mdbook_example_module_instance.rs"
+
+[[example]]
+name = "store_get_named_module"
+path = "examples/wasmedge-sys/store_get_named_module.rs"
+
+[[example]]
+name = "table_and_funcref"
+path = "examples/wasmedge-sys/table_and_funcref.rs"
+
+[[example]]
+name = "threads"
+path = "examples/wasmedge-sys/threads.rs"
+
 [package.metadata.docs.rs]
 features = ["aot", "wasi_crypto", "wasi_nn", "wasmedge_process", "ffi"]
 rustdoc-args = ["--cfg", "docsrs"]

@@ -1,20 +1,18 @@
 //! This example is to demonstrate computing multiple Fibonacci numbers concurrently.
 //!
-//! The main thread is responsible for computing `Fib(4), while a child thread is taking care of `Fib(5)`. Finally,
-//! `Fib(6)` can be computed with the results of `Fib(5)` and `Fib(4)`.
+//! Two child threads compute `Fib(4)` and `Fib(5)`, and the main thread computes `Fib(6)` from their results.
 //!
 //! To run this example, follow the commands below:
 //!
 //! ```bash
-//! // go into the directory: bindings/rust
-//! cargo run -p wasmedge-sys --example threads -- --nocapture
+//! cargo run --example threads
 //! ```
 
 use std::{
     sync::{Arc, Mutex},
     thread,
 };
-use wasmedge_sys::{Config, Executor, Loader, Store, Validator, WasmValue};
+use wasmedge_sys::{AsInstance, Config, Executor, Loader, Store, Validator, WasmValue};
 use wasmedge_types::wat2wasm;
 
 #[cfg_attr(test, test)]
@@ -66,25 +64,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     let extern_module = Loader::create(Some(&config))?.from_bytes(wasm_bytes)?;
     Validator::create(Some(&config))?.validate(&extern_module)?;
-    let _instance = executor.register_named_module(&mut store, &extern_module, "extern")?;
+    let instance = executor.register_named_module(&mut store, &extern_module, "extern")?;
 
     let exec = Arc::new(Mutex::new(executor));
-    let stor = Arc::new(Mutex::new(store));
+    let inst = Arc::new(Mutex::new(instance));
 
     // compute fib(4) by a child thread
     let exec_cloned = Arc::clone(&exec);
-    let stor_cloned = Arc::clone(&stor);
+    let inst_cloned = Arc::clone(&inst);
     let handle_a = thread::spawn(move || {
-        let exec_child_thread = exec_cloned.lock().expect("fail to lock executor");
-        let stor_child_thread = stor_cloned.lock().expect("fail to lock store");
+        let mut exec_child_thread = exec_cloned.lock().expect("fail to lock executor");
+        let mut inst_child_thread = inst_cloned.lock().expect("fail to lock instance");
 
-        let fib = stor_child_thread
-            .module("extern")
-            .expect("fail to get instance named 'extern'")
-            .get_func("fib")
-            .expect("fail to get host func 'fib'");
+        let mut fib = inst_child_thread
+            .get_func_mut("fib")
+            .expect("fail to get func 'fib'");
         let returns = exec_child_thread
-            .call_func(&fib, [WasmValue::from_i32(4)])
+            .call_func(&mut fib, [WasmValue::from_i32(4)])
             .expect("fail to compute fib(4)");
 
         let fib4 = returns[0].to_i32();
@@ -95,18 +91,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // compute fib(5) by a child thread
     let exec_cloned = Arc::clone(&exec);
-    let stor_cloned = Arc::clone(&stor);
+    let inst_cloned = Arc::clone(&inst);
     let handle_b = thread::spawn(move || {
-        let exec_child_thread = exec_cloned.lock().expect("fail to lock executor");
-        let stor_child_thread = stor_cloned.lock().expect("fail to lock store");
+        let mut exec_child_thread = exec_cloned.lock().expect("fail to lock executor");
+        let mut inst_child_thread = inst_cloned.lock().expect("fail to lock instance");
 
-        let fib = stor_child_thread
-            .module("extern")
-            .expect("fail to get instance named 'extern'")
-            .get_func("fib")
-            .expect("fail to get host func 'fib'");
+        let mut fib = inst_child_thread
+            .get_func_mut("fib")
+            .expect("fail to get func 'fib'");
         let returns = exec_child_thread
-            .call_func(&fib, [WasmValue::from_i32(5)])
+            .call_func(&mut fib, [WasmValue::from_i32(5)])
             .expect("fail to compute fib(5)");
 
         let fib5 = returns[0].to_i32();
@@ -119,7 +113,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let fib5 = handle_b.join().unwrap();
 
     // compute fib(6)
-    println!("fib(6) = fib(5) + fib(1) = {}", fib5 + fib4);
+    let fib6 = fib5 + fib4;
+    assert_eq!(fib6, 13);
+    println!("fib(6) = fib(5) + fib(4) = {fib6}");
 
     Ok(())
 }

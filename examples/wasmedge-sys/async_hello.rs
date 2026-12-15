@@ -1,5 +1,5 @@
-// rustup target add wasm32-wasi
-// rustc async_hello.rs --target=wasm32-wasi -o async_hello.wasm
+// rustup target add wasm32-wasip1
+// rustc async_hello.rs --target=wasm32-wasip1 -o async_hello.wasm
 fn main() {
     for arg in std::env::args() {
         println!("[wasm-app] arg: {}", arg);

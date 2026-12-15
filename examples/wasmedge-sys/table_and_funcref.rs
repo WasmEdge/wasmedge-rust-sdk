@@ -1,34 +1,42 @@
+//! This example stores a host function in a table as a function reference and recovers it.
+//!
+//! To run this example, use the following command:
 //!
 //! ```bash
-//! // go into the directory: bindings/rust
-//! cargo run -p wasmedge-sys --example table_and_funcref -- --nocapture
+//! cargo run --example table_and_funcref
 //! ```
 
-use wasmedge_macro::sys_host_function;
 use wasmedge_sys::{
-    AsImport, CallingFrame, Config, Executor, FuncType, Function, ImportModule, ImportObject,
-    Store, Table, TableType, WasmValue,
+    instance::function::AsFunc, AsInstance, CallingFrame, Config, Executor, FuncType, Function,
+    ImportModule, Instance, Store, Table, TableType, WasmValue,
 };
-use wasmedge_types::{error::HostFuncError, NeverType, RefType, ValType};
+use wasmedge_types::{
+    error::{CoreError, CoreExecutionError},
+    RefType, ValType,
+};
 
-#[sys_host_function]
-fn real_add(_frame: CallingFrame, input: Vec<WasmValue>) -> Result<Vec<WasmValue>, HostFuncError> {
+fn real_add(
+    _data: &mut (),
+    _inst: &mut Instance,
+    _frame: &mut CallingFrame,
+    input: Vec<WasmValue>,
+) -> Result<Vec<WasmValue>, CoreError> {
     println!("Rust: Entering Rust function real_add");
 
     if input.len() != 2 {
-        return Err(HostFuncError::User(1));
+        return Err(CoreError::Execution(CoreExecutionError::FuncSigMismatch));
     }
 
     let a = if input[0].ty() == ValType::I32 {
         input[0].to_i32()
     } else {
-        return Err(HostFuncError::User(2));
+        return Err(CoreError::Execution(CoreExecutionError::FuncSigMismatch));
     };
 
     let b = if input[1].ty() == ValType::I32 {
         input[1].to_i32()
     } else {
-        return Err(HostFuncError::User(3));
+        return Err(CoreError::Execution(CoreExecutionError::FuncSigMismatch));
     };
 
     let c = a + b;
@@ -40,21 +48,24 @@ fn real_add(_frame: CallingFrame, input: Vec<WasmValue>) -> Result<Vec<WasmValue
 
 #[cfg_attr(test, test)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // create an import module, whose host data the host function borrows
+    let mut import = ImportModule::<()>::create("extern", Box::new(()))?;
+
     // create a FuncType
-    let func_ty = FuncType::create(vec![ValType::I32; 2], vec![ValType::I32])?;
+    let func_ty = FuncType::new(vec![ValType::I32; 2], vec![ValType::I32]);
     // create a host function
-    let host_func = Function::create_sync_func::<NeverType>(&func_ty, Box::new(real_add), None, 0)?;
+    let host_func =
+        unsafe { Function::create_sync_func(&func_ty, real_add, import.get_host_data_mut(), 0)? };
 
     // create a TableType instance
-    let ty = TableType::create(RefType::FuncRef, 10, Some(20))?;
+    let ty = TableType::new(RefType::FuncRef, 10, Some(20));
     // create a Table instance
-    let mut table = Table::create(&ty)?;
+    let mut table = Table::create(ty)?;
     // call set_data to store a function reference at the given index of the table instance
-    table.set_data(WasmValue::from_func_ref(host_func.as_ref()), 3)?;
+    table.set_data(WasmValue::from_func_ref(&host_func), 3)?;
 
-    // add the table instance to the import object
-    let mut import = ImportModule::create::<NeverType>("extern", None)?;
-    import.add_table("my-table", table);
+    // add the table instance to the import module
+    import.add_table("my-table", table)?;
 
     // create a config
     let mut config = Config::create()?;
@@ -66,9 +77,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // create a store
     let mut store = Store::create()?;
 
-    // register the import object
-    let import_obj = ImportObject::Import(import);
-    executor.register_import_object(&mut store, &import_obj)?;
+    // register the import module
+    executor.register_import_module(&mut store, &import)?;
 
     //get the module instance named "extern"
     let instance = store.module("extern")?;
@@ -82,13 +92,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let func_ref = result.unwrap();
 
     // get the function type by func_ref
-    let func_ty = func_ref.ty()?;
-    assert_eq!(func_ty.params_len(), 2);
-    let param_tys = func_ty.params_type_iter().collect::<Vec<_>>();
-    assert_eq!(param_tys, [ValType::I32, ValType::I32]);
+    let func_ty = func_ref.ty().ok_or("the function reference has no type")?;
+    assert_eq!(func_ty.args_len(), 2);
+    assert_eq!(func_ty.args(), [ValType::I32, ValType::I32]);
     assert_eq!(func_ty.returns_len(), 1);
-    let return_tys = func_ty.returns_type_iter().collect::<Vec<_>>();
-    assert_eq!(return_tys, [ValType::I32]);
+    assert_eq!(func_ty.returns(), [ValType::I32]);
 
     Ok(())
 }
