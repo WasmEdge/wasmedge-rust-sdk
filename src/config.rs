@@ -949,8 +949,7 @@ impl Default for CompilerConfigOptions {
 ///
 /// [RuntimeConfigOptions] is used to set the runtime configuration options, which are
 ///
-/// - `maximum_memory_page` limits the page size of [Memory](crate::Memory). This option is only effective to
-///   [Executor](crate::Executor).
+/// - `max_memory_pages` limits the pages, of 64 KiB each, that a memory instance may hold.
 ///
 /// - `allow_afunix` allows the use of `AF_UNIX` sockets in the WASI socket implementation.
 ///

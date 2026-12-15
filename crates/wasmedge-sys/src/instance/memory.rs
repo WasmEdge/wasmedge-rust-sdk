@@ -11,7 +11,7 @@ use wasmedge_types::error::{CoreError, CoreExecutionError, MemError, WasmEdgeErr
 /// The size of a WebAssembly page in bytes.
 const PAGE_SIZE: u64 = 65536;
 
-/// Defines a WebAssembly memory instance, which is a linear memory described by its [type](crate::MemType). Each memory instance consists of a vector of bytes and an optional maximum size, and its size is a multiple of the WebAssembly page size (*64KiB* of each page).
+/// Defines a WebAssembly memory instance, which is a linear memory described by its [type](wasmedge_types::MemoryType). Each memory instance consists of a vector of bytes and an optional maximum size, and its size is a multiple of the WebAssembly page size (*64KiB* of each page).
 #[derive(Debug)]
 pub struct Memory {
     pub(crate) inner: InnerMemory,

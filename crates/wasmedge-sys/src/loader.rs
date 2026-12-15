@@ -9,13 +9,13 @@ use crate::{
 use std::{path::Path, sync::Arc};
 use wasmedge_types::error::WasmEdgeError;
 
-/// [Loader](crate::Loader) is used to load WASM modules from the given WASM files or buffers.
+/// [Loader] is used to load WASM modules from the given WASM files or buffers.
 #[derive(Debug)]
 pub struct Loader {
     pub(crate) inner: InnerLoader,
 }
 impl Loader {
-    /// Create a new [Loader](crate::Loader) to be associated with the given global configuration.
+    /// Create a new [Loader] to be associated with the given global configuration.
     ///
     /// # Arguments
     ///

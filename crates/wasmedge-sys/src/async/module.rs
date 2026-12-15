@@ -143,7 +143,7 @@ impl AsyncWasiModule {
     ///
     /// # Arguments
     ///
-    /// * `wasi_ctx` - The [WasiCtx](async_wasi::snapshots::WasiCtx) instance.
+    /// * `wasi_ctx` - The [WasiCtx] instance.
     ///
     /// # Error
     ///

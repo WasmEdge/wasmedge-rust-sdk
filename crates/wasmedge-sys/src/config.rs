@@ -7,14 +7,14 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 
 /// Defines Config struct used to check/set the configuration options.
 ///
-/// [Config](crate::Config) manages the configuration options, which are used to initiate [Loader](crate::Loader), [Validator](crate::Validator), [Executor](crate::Executor), and [Compiler](crate::Compiler).
+/// [Config] manages the configuration options, which are used to initiate [Loader](crate::Loader), [Validator](crate::Validator), [Executor](crate::Executor), and [Compiler](crate::Compiler).
 ///
 /// The configuration options are categorized into the following four groups:
 ///
 /// - **WebAssembly Proposals**
 ///
 ///   This group of options are used to turn on/off the WebAssembly proposals. They are effective to any WasmEdge
-///   context created with [Config](crate::Config).
+///   context created with [Config].
 ///     
 ///     - `MultiMemories` enables to use multiple memories within a single Wasm module.
 ///
@@ -88,7 +88,7 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///     - `Wasi` turns on the `WASI` support.
 ///
 /// - **Memory Management**
-///     - `maximum_memory_page` limits the page size of [Memory](crate::Memory).
+///     - `max_memory_pages` limits the pages, of 64 KiB each, that a [Memory](crate::Memory) may hold.
 ///
 /// - **Runtime**
 ///     - `allow_afunix` allows the use of `AF_UNIX` sockets in the WASI socket implementation.
@@ -159,7 +159,7 @@ impl Drop for Config {
     }
 }
 impl Config {
-    /// Creates a new [Config](crate::Config).
+    /// Creates a new [Config].
     ///
     /// # Error
     ///
