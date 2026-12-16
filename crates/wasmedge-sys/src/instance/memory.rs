@@ -213,40 +213,58 @@ pub(crate) fn view_range<T: Sized>(offset: usize, len: usize) -> Option<(u64, u6
     Some((u64::try_from(offset).ok()?, u64::try_from(bytes).ok()?))
 }
 
+/// Returns `ptr` as a pointer to `T`, or `None` if it is not aligned for `T`, as a reference to a
+/// `T` has to be. A guest picks the offset of a view, and WASM does not need it to be aligned.
+pub(crate) fn aligned<T>(ptr: *const u8) -> Option<*const T> {
+    let ptr = ptr.cast::<T>();
+    // An alignment is a power of two. pointer::is_aligned needs Rust 1.79.
+    (ptr as usize & (std::mem::align_of::<T>() - 1) == 0).then_some(ptr)
+}
+
 impl Memory {
+    /// Returns a reference to the `T` at `offset`, or `None` if it does not fit in the memory or
+    /// is not aligned for `T`.
     pub fn get_ref<T: Sized>(&self, offset: usize) -> Option<&T> {
         let (offset, bytes) = view_range::<T>(offset, 1)?;
         unsafe {
-            let ptr = self.data_pointer(offset, bytes).ok()?;
-            ptr.cast::<T>().as_ref()
+            let ptr = aligned::<T>(self.data_pointer(offset, bytes).ok()?)?;
+            ptr.as_ref()
         }
     }
 
+    /// Returns the `len` values of `T` at `offset`, or `None` if they do not fit in the memory or
+    /// are not aligned for `T`.
     pub fn slice<T: Sized>(&self, offset: usize, len: usize) -> Option<&[T]> {
         let (offset, bytes) = view_range::<T>(offset, len)?;
         unsafe {
-            let ptr = self.data_pointer(offset, bytes).ok()? as *const T;
+            let ptr = aligned::<T>(self.data_pointer(offset, bytes).ok()?)?;
             Some(std::slice::from_raw_parts(ptr, len))
         }
     }
 
+    /// Returns a mutable reference to the `T` at `offset`, or `None` if it does not fit in the
+    /// memory or is not aligned for `T`.
     pub fn get_ref_mut<T: Sized>(&mut self, offset: usize) -> Option<&mut T> {
         let (offset, bytes) = view_range::<T>(offset, 1)?;
         unsafe {
-            let ptr = self.data_pointer_mut(offset, bytes).ok()?;
-            ptr.cast::<T>().as_mut()
+            let ptr = aligned::<T>(self.data_pointer_mut(offset, bytes).ok()?)?;
+            ptr.cast_mut().as_mut()
         }
     }
 
+    /// Returns the `len` values of `T` at `offset` as a mutable slice, or `None` if they do not
+    /// fit in the memory or are not aligned for `T`.
     #[allow(clippy::mut_from_ref)]
     pub fn mut_slice<T: Sized>(&self, offset: usize, len: usize) -> Option<&mut [T]> {
         let (offset, bytes) = view_range::<T>(offset, len)?;
         unsafe {
-            let ptr = self.data_pointer(offset, bytes).ok()? as *mut T;
-            Some(std::slice::from_raw_parts_mut(ptr, len))
+            let ptr = aligned::<T>(self.data_pointer(offset, bytes).ok()?)?;
+            Some(std::slice::from_raw_parts_mut(ptr.cast_mut(), len))
         }
     }
 
+    /// Writes `data` to the `T` at `offset`, or returns `None` if it does not fit in the memory or
+    /// is not aligned for `T`.
     pub fn write<T: Sized>(&mut self, offset: usize, data: T) -> Option<()> {
         let p = self.get_ref_mut(offset)?;
         *p = data;
@@ -388,6 +406,24 @@ mod tests {
         assert_eq!(mem.slice::<u64>(8, 2).map(<[u64]>::len), Some(2));
         assert!(mem.get_ref::<u8>(65535).is_some());
         assert!(mem.get_ref::<u8>(65536).is_none());
+    }
+
+    #[test]
+    fn test_memory_views_need_an_aligned_offset() {
+        let ty = wasmedge_types::MemoryType::new(1, None, false).unwrap();
+        let mut mem = Memory::create(&ty).unwrap();
+
+        // A memory starts at an address aligned for u64, so a view at offset 4 is not, and a
+        // reference to a u64 has to be.
+        assert!(mem.get_ref::<u64>(4).is_none());
+        assert!(mem.slice::<u64>(4, 2).is_none());
+        assert!(mem.get_ref_mut::<u64>(4).is_none());
+        assert!(mem.mut_slice::<u64>(4, 2).is_none());
+        assert!(mem.write(4, 1u64).is_none());
+
+        assert!(mem.write(8, 1u64).is_some());
+        assert_eq!(mem.get_ref::<u64>(8), Some(&1));
+        assert_eq!(mem.get_ref::<u32>(4), Some(&0));
     }
 
     #[test]

@@ -1,5 +1,8 @@
 use crate::{
-    instance::{function::SyncFn, memory::view_range},
+    instance::{
+        function::SyncFn,
+        memory::{aligned, view_range},
+    },
     AsInstance, CallingFrame, FuncType, Function, ImportModule, Instance, Memory, WasmEdgeResult,
     WasmValue,
 };
@@ -2364,7 +2367,8 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
             let ptr = self
                 .data_pointer(offset, bytes)
                 .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
-            Ok(ptr.cast::<T>().as_ref().unwrap())
+            let ptr = aligned::<T>(ptr).ok_or(Errno::__WASI_ERRNO_FAULT)?;
+            Ok(ptr.as_ref().unwrap())
         }
     }
 
@@ -2373,7 +2377,8 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
         unsafe {
             let ptr = self
                 .data_pointer(offset, bytes)
-                .map_err(|_| Errno::__WASI_ERRNO_FAULT)? as *const T;
+                .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
+            let ptr = aligned::<T>(ptr).ok_or(Errno::__WASI_ERRNO_FAULT)?;
             Ok(std::slice::from_raw_parts(ptr, len))
         }
     }
@@ -2403,7 +2408,8 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
             let ptr = self
                 .data_pointer_mut(offset, bytes)
                 .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
-            Ok(ptr.cast::<T>().as_mut().unwrap())
+            let ptr = aligned::<T>(ptr).ok_or(Errno::__WASI_ERRNO_FAULT)?;
+            Ok(ptr.cast_mut().as_mut().unwrap())
         }
     }
 
@@ -2412,8 +2418,9 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
         unsafe {
             let ptr = self
                 .data_pointer_mut(offset, bytes)
-                .map_err(|_| Errno::__WASI_ERRNO_FAULT)? as *mut T;
-            Ok(std::slice::from_raw_parts_mut(ptr, len))
+                .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
+            let ptr = aligned::<T>(ptr).ok_or(Errno::__WASI_ERRNO_FAULT)?;
+            Ok(std::slice::from_raw_parts_mut(ptr.cast_mut(), len))
         }
     }
 
@@ -2480,6 +2487,34 @@ mod tests {
         assert!(WasiMemory::get_data(&mem, WasmPtr::<u8>::from(65535)).is_ok());
         let view = WasiMemory::get_data(&mem, WasmPtr::<u8>::from(65536));
         assert_eq!(view.err(), Some(fault));
+    }
+
+    #[test]
+    fn test_wasi_memory_views_need_an_aligned_pointer() {
+        // `Memory` has inherent methods of the same names, so call the WASI ones explicitly.
+        use async_wasi::snapshots::{
+            common::memory::Memory as WasiMemory, env::wasi_types::__wasi_iovec_t,
+        };
+
+        let ty = wasmedge_types::MemoryType::new(1, None, false).unwrap();
+        let mut mem = Memory::create(&ty).unwrap();
+        let fault = Errno::__WASI_ERRNO_FAULT;
+
+        // A guest picks the pointers, and a reference to a u64 or an iovec has to be aligned.
+        let ptr = WasmPtr::<u64>::from(4);
+        assert_eq!(WasiMemory::get_data(&mem, ptr).err(), Some(fault));
+        assert_eq!(WasiMemory::get_slice(&mem, ptr, 2).err(), Some(fault));
+        assert_eq!(WasiMemory::mut_data(&mut mem, ptr).err(), Some(fault));
+        assert_eq!(WasiMemory::mut_slice(&mut mem, ptr, 2).err(), Some(fault));
+        assert_eq!(WasiMemory::write_data(&mut mem, ptr, 1), Err(fault));
+        let iovec = WasmPtr::<__wasi_ciovec_t>::from(2);
+        assert_eq!(WasiMemory::get_iovec(&mem, iovec, 1).err(), Some(fault));
+        let iovec = WasmPtr::<__wasi_iovec_t>::from(2);
+        assert_eq!(WasiMemory::mut_iovec(&mut mem, iovec, 1).err(), Some(fault));
+
+        let ptr = WasmPtr::<u64>::from(8);
+        assert_eq!(WasiMemory::write_data(&mut mem, ptr, 1), Ok(()));
+        assert_eq!(WasiMemory::get_data(&mem, ptr), Ok(&1));
     }
 
     #[tokio::test]
