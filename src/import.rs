@@ -86,13 +86,13 @@ impl<Data> ImportObjectBuilder<Data> {
         Ok(self)
     }
 
-    /// Adds a [global](sys::Global) to the [ImportObject] to create.
+    /// Adds a [global](crate::Global) to the [ImportObject] to create.
     ///
     /// # Arguments
     ///
-    /// * `name` - The exported name of the [global](sys::Global) to add.
+    /// * `name` - The exported name of the [global](crate::Global) to add.
     ///
-    /// * `global` - The wasm [global instance](sys::Global) to add.
+    /// * `global` - The wasm [global instance](crate::Global) to add.
     ///
     pub fn with_global(mut self, name: impl AsRef<str>, global: sys::Global) -> Self {
         self.import_object
@@ -101,13 +101,13 @@ impl<Data> ImportObjectBuilder<Data> {
         self
     }
 
-    /// Adds a [memory](sys::Memory) to the [ImportObject] to create.
+    /// Adds a [memory](crate::Memory) to the [ImportObject] to create.
     ///
     /// # Arguments
     ///
-    /// * `name` - The exported name of the [memory](sys::Memory) to add.
+    /// * `name` - The exported name of the [memory](crate::Memory) to add.
     ///
-    /// * `memory` - The wasm [memory instance](sys::Memory) to add.
+    /// * `memory` - The wasm [memory instance](crate::Memory) to add.
     ///
     pub fn with_memory(mut self, name: impl AsRef<str>, memory: sys::Memory) -> Self {
         self.import_object
@@ -116,13 +116,13 @@ impl<Data> ImportObjectBuilder<Data> {
         self
     }
 
-    /// Adds a [table](sys::Table) to the [ImportObject] to create.
+    /// Adds a [table](crate::Table) to the [ImportObject] to create.
     ///
     /// # Arguments
     ///
-    /// * `name` - The exported name of the [table](sys::Table) to add.
+    /// * `name` - The exported name of the [table](crate::Table) to add.
     ///
-    /// * `table` - The wasm [table instance](sys::Table) to add.
+    /// * `table` - The wasm [table instance](crate::Table) to add.
     ///
     pub fn with_table(mut self, name: impl AsRef<str>, table: sys::Table) -> Self {
         self.import_object

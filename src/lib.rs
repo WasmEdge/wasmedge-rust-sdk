@@ -152,6 +152,9 @@ pub use wasmedge_types::{
     WasmEdgeResult, WasmStandard,
 };
 
+// ImportObjectBuilder::with_global, with_memory and with_table take these.
+pub use wasmedge_sys::{Global, Memory, Table};
+
 #[cfg(all(feature = "async", target_os = "linux"))]
 #[cfg_attr(docsrs, doc(cfg(all(feature = "async", target_os = "linux"))))]
 pub use wasmedge_macro::async_host_function;
