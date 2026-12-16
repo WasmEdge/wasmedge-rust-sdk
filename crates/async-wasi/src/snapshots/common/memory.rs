@@ -71,7 +71,8 @@ pub trait Memory {
     fn get_slice<T: AnyBitPattern>(&self, offset: WasmPtr<T>, len: usize) -> Result<&[T], Errno>;
 
     /// Returns the buffers that the `iovec_len` iovecs at `iovec_ptr` point at, for a write to
-    /// send. The slices borrow the memory, so it cannot change while they are alive.
+    /// send. The slices borrow the memory, so it cannot change while they are alive. More than
+    /// 1024 iovecs are INVAL, as in WasmEdge's WASI.
     fn get_iovec(
         &self,
         iovec_ptr: WasmPtr<__wasi_ciovec_t>,
@@ -97,7 +98,7 @@ pub trait Memory {
     /// Returns the buffers that the `iovec_len` iovecs at `iovec_ptr` point at, for a read to fill.
     /// The slices are mutable, so they must not overlap: return the buffers up to the first one
     /// that overlaps an earlier one. A read into fewer buffers is a short read, which readv may
-    /// return as well.
+    /// return as well. More than 1024 iovecs are INVAL, as in WasmEdge's WASI.
     fn mut_iovec(
         &mut self,
         iovec_ptr: WasmPtr<__wasi_iovec_t>,

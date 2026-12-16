@@ -2361,6 +2361,9 @@ fn to_wasm_return(r: Result<(), Errno>) -> Vec<WasmValue> {
     vec![WasmValue::from_i32(code as i32)]
 }
 
+/// The most iovecs that WasmEdge's WASI takes in a call (`kIOVMax`): more are INVAL.
+const IOV_MAX: __wasi_size_t = 1024;
+
 /// Returns how many of the `iovecs`, from the first, have buffers that do not overlap one another.
 /// An empty buffer overlaps nothing.
 fn disjoint_prefix(iovecs: &[__wasi_iovec_t]) -> usize {
@@ -2413,6 +2416,9 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
         iovec_ptr: WasmPtr<__wasi_ciovec_t>,
         iovec_len: __wasi_size_t,
     ) -> Result<Vec<std::io::IoSlice<'_>>, Errno> {
+        if iovec_len > IOV_MAX {
+            return Err(Errno::__WASI_ERRNO_INVAL);
+        }
         unsafe {
             let iovec = self.get_slice(iovec_ptr, iovec_len as usize)?.to_vec();
             let mut result = Vec::with_capacity(iovec.len());
@@ -2461,6 +2467,9 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
         iovec_ptr: WasmPtr<async_wasi::snapshots::env::wasi_types::__wasi_iovec_t>,
         iovec_len: async_wasi::snapshots::env::wasi_types::__wasi_size_t,
     ) -> Result<Vec<std::io::IoSliceMut<'_>>, Errno> {
+        if iovec_len > IOV_MAX {
+            return Err(Errno::__WASI_ERRNO_INVAL);
+        }
         let iovec = self.get_slice(iovec_ptr, iovec_len as usize)?.to_vec();
         // Every buffer has to be inside the memory.
         let mut bufs = Vec::with_capacity(iovec.len());
@@ -2598,6 +2607,32 @@ mod tests {
         let (ptr, len) = put_iovecs(&mut mem, &[(256, 8), (256, 8), (65536, 8)]);
         let fault = Errno::__WASI_ERRNO_FAULT;
         assert_eq!(WasiMemory::mut_iovec(&mut mem, ptr, len).err(), Some(fault));
+    }
+
+    #[test]
+    fn test_wasi_iovec_views_take_at_most_1024_iovecs() {
+        use async_wasi::snapshots::{
+            common::memory::Memory as WasiMemory,
+            env::wasi_types::{__wasi_ciovec_t, __wasi_iovec_t},
+        };
+
+        let ty = wasmedge_types::MemoryType::new(1, None, false).unwrap();
+        let mut mem = Memory::create(&ty).unwrap();
+        let inval = Errno::__WASI_ERRNO_INVAL;
+
+        // The memory is zeroed, so these iovecs are empty buffers at 0, inside the memory.
+        let iovs = WasmPtr::<__wasi_iovec_t>::from(0);
+        let bufs = WasiMemory::mut_iovec(&mut mem, iovs, 1024).map(|bufs| bufs.len());
+        assert_eq!(bufs, Ok(1024));
+        assert_eq!(
+            WasiMemory::mut_iovec(&mut mem, iovs, 1025).err(),
+            Some(inval)
+        );
+
+        let iovs = WasmPtr::<__wasi_ciovec_t>::from(0);
+        let bufs = WasiMemory::get_iovec(&mem, iovs, 1024).map(|bufs| bufs.len());
+        assert_eq!(bufs, Ok(1024));
+        assert_eq!(WasiMemory::get_iovec(&mem, iovs, 1025).err(), Some(inval));
     }
 
     #[tokio::test]
