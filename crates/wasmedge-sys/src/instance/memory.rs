@@ -241,7 +241,7 @@ pub(crate) fn aligned<T>(ptr: *const u8) -> Option<*const T> {
 ///
 /// ```compile_fail,E0277
 /// // A mutable view reads the guest bytes too.
-/// fn flags(memory: &wasmedge_sys::Memory) -> Option<&mut [bool]> {
+/// fn flags(memory: &mut wasmedge_sys::Memory) -> Option<&mut [bool]> {
 ///     memory.mut_slice::<bool>(0, 1)
 /// }
 /// ```
@@ -261,6 +261,19 @@ pub(crate) fn aligned<T>(ptr: *const u8) -> Option<*const T> {
 /// ```
 #[cfg(doctest)]
 pub struct TypedViewsTakePlainOldData;
+
+/// A mutable view borrows the memory mutably, so no other view of its bytes can be alive at the
+/// same time. This does not compile:
+///
+/// ```compile_fail,E0502
+/// fn copy_first(memory: &mut wasmedge_sys::Memory) {
+///     let shared = memory.slice::<u8>(0, 1).unwrap();
+///     let unique = memory.mut_slice::<u8>(0, 1).unwrap();
+///     unique[0] = shared[0];
+/// }
+/// ```
+#[cfg(doctest)]
+pub struct MutableViewsBorrowTheMemory;
 
 impl Memory {
     /// Returns a reference to the `T` at `offset`, or `None` if it does not fit in the memory or
@@ -306,15 +319,14 @@ impl Memory {
     /// fit in the memory or are not aligned for `T`.
     ///
     /// `T` has the same bounds as for [get_ref_mut](Self::get_ref_mut).
-    #[allow(clippy::mut_from_ref)]
     pub fn mut_slice<T: AnyBitPattern + NoUninit>(
-        &self,
+        &mut self,
         offset: usize,
         len: usize,
     ) -> Option<&mut [T]> {
         let (offset, bytes) = view_range::<T>(offset, len)?;
         unsafe {
-            let ptr = aligned::<T>(self.data_pointer(offset, bytes).ok()?)?;
+            let ptr = aligned::<T>(self.data_pointer_mut(offset, bytes).ok()?)?;
             Some(std::slice::from_raw_parts_mut(ptr.cast_mut(), len))
         }
     }
