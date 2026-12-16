@@ -29,7 +29,7 @@ test-wasm/                                   guest module for tests; excluded fr
 - **No local install** — `--features bundled` (= `standalone` + `static`): downloads a pinned prebuilt archive
   and links it statically. CI exercises this on both Ubuntu and macOS arm64 (`rust-static-lib.yml`).
   Linux needs `libzstd-dev libfmt-dev` (`zstd-devel fmt-devel` on Fedora).
-- **System install** — searched in order (`SEARCH_LOCATIONS`, build.rs:35): `$WASMEDGE_INCLUDE_DIR`/`$WASMEDGE_LIB_DIR`
+- **System install** — searched in order (`SEARCH_LOCATIONS` in build.rs): `$WASMEDGE_INCLUDE_DIR`/`$WASMEDGE_LIB_DIR`
   → `$WASMEDGE_DIR` → `$WASMEDGE_BUILD_DIR` → `$HOME/.wasmedge` → `/usr/local` → `$HOME/.local`.
   Dynamic linking also needs `LD_LIBRARY_PATH` (`DYLD_LIBRARY_PATH` on macOS) set to `$WASMEDGE_DIR/lib` at
   **run** time.
@@ -38,8 +38,8 @@ test-wasm/                                   guest module for tests; excluded fr
   pinned runtime, generated on Linux x86_64) into `OUT_DIR`. The Ubuntu CI job diffs that file against freshly
   generated bindings; the `docs.rs` job builds with `cargo docs-rs`.
 
-The downloaded runtime version is pinned by `WASMEDGE_RELEASE_VERSION` (build.rs:12) plus a sha256 table
-`REMOTE_ARCHIVES` (build.rs:14); workflows pin the same value in `WASMEDGE_VERSION`. Bumping the runtime means
+The downloaded runtime version is pinned by `WASMEDGE_RELEASE_VERSION` in build.rs plus a sha256 table
+`REMOTE_ARCHIVES`; workflows pin the same value in `WASMEDGE_VERSION`. Bumping the runtime means
 updating the constant, every sha, the workflow envs, and the pregenerated bindings together — build once on
 Linux against the new runtime and copy the `wasmedge.rs` file reported by the build script's
 `generating bindgen header` message over
@@ -104,39 +104,40 @@ Test-run invariants, all enforced by CI:
 
 **Post-0.14 API model.** There is no `VmBuilder`. You build a `HashMap<String, &mut dyn SyncInst>` of host
 instances, pass it to `Store::new(config, map)`, then `Vm::new(store)`. The store *borrows* those instances
-(`Store<'inst, T>`, src/store.rs:11), so every import object and WASI module must outlive the `Vm` — this is why
+(`Store<'inst, T>` in src/store.rs), so every import object and WASI module must outlive the `Vm` — this is why
 call sites look like `instances.insert(name, wasi.as_mut())`. WASI is an ordinary module instance created by
 `wasi::WasiModule::create(args, envs, preopens)`, not a config flag. `docs/Upgrade_to_0.14.0.md` is the
 migration reference from the old `VmBuilder`/`HostRegistration` world and is the best explanation of the
 current shape.
 
 `Store` keeps two disjoint maps: host-provided `instances` and wasm-instantiated `wasm_instance_map`.
-`Vm::run_func` resolves a module name against the first, then the second (src/store.rs:115, src/vm.rs:134).
+`Vm::run_func` (src/vm.rs) resolves a module name against the first, then the second, with
+`Store::get_instance_and_executor` and `Store::get_named_wasm_and_executor` (src/store.rs).
 
 **Ownership across FFI (wasmedge-sys).** Owned handles are newtypes over a raw ctx pointer whose `Drop` calls
-`WasmEdge_*Delete` (e.g. `Instance`/`InnerInstance`, crates/wasmedge-sys/src/instance/module.rs:15). Borrowed
+`WasmEdge_*Delete` (e.g. `Instance`/`InnerInstance` in crates/wasmedge-sys/src/instance/module.rs). Borrowed
 children — a memory, table, or global exported by an instance — are returned as `InnerRef<D, &T>` /
 `InnerRef<D, &mut T>`: `ManuallyDrop<D>` plus a `PhantomData<Ref>` that ties the child's lifetime to the parent
-without ever running the child's destructor (crates/wasmedge-sys/src/instance/mod.rs:26). Any new accessor that
+without ever running the child's destructor (crates/wasmedge-sys/src/instance/mod.rs). Any new accessor that
 hands out a sub-object of an instance must follow this pattern, or it will double-free.
 
-`AsInstance` (crates/wasmedge-sys/src/instance/module.rs:46) is the shared surface — implemented for `Instance`,
+`AsInstance` (crates/wasmedge-sys/src/instance/module.rs) is the shared surface — implemented for `Instance`,
 blanket-implemented for `AsRef<Instance> + AsMut<Instance>`, and refined by the SDK marker traits `SyncInst`
-(src/vm.rs:9) and `AsyncInst` (src/async/vm.rs:12).
+(src/vm.rs) and `AsyncInst` (src/async/vm.rs).
 
 **Host functions.** `SyncFn<Data>` is
 `fn(&mut Data, &mut Instance, &mut CallingFrame, Vec<WasmValue>) -> Result<Vec<WasmValue>, CoreError>`
-(crates/wasmedge-sys/src/instance/function.rs:16). `ImportObjectBuilder::with_func::<Args, Rets>(name, f)`
+(crates/wasmedge-sys/src/instance/function.rs). `ImportObjectBuilder::with_func::<Args, Rets>(name, f)`
 derives the wasm `FuncType` from the **turbofish type parameters** via `WasmValTypeList`, not from `f`'s body
-(src/import.rs:34) — a mismatch between the declared types and what the function actually reads/returns is a
+(src/import.rs) — a mismatch between the declared types and what the function actually reads/returns is a
 runtime trap, not a compile error. Host data is boxed once into the import object and handed to every function
 as `&mut Data`.
 
-**Async.** Every async item is gated on `all(feature = "async", target_os = "linux")` (src/lib.rs:121,
-crates/wasmedge-sys/src/lib.rs:67), so on macOS/Windows the modules simply disappear even though `async` is a
-default feature of `wasmedge-sdk`. `async-wasi` implements the WASI preview_1 syscalls in Rust
-(`snapshots/preview_1`); `AsyncWasiModule` (crates/wasmedge-sys/src/async/module.rs) binds each syscall to a
-host function, and blocking calls suspend the wasm stack via fibers (`fiber-for-wasmedge`).
+**Async.** Every async item is gated on `all(feature = "async", target_os = "linux")` (the `r#async`
+modules of src/lib.rs and crates/wasmedge-sys/src/lib.rs), so on macOS/Windows the modules simply disappear
+even though `async` is a default feature of `wasmedge-sdk`. `async-wasi` implements the WASI preview_1 syscalls
+in Rust (`snapshots/preview_1`); `AsyncWasiModule` (crates/wasmedge-sys/src/async/module.rs) binds each syscall
+to a host function, and blocking calls suspend the wasm stack via fibers (`fiber-for-wasmedge`).
 
 **Errors.** `WasmEdgeResult<T> = Result<T, Box<WasmEdgeError>>` from `wasmedge-types`; traps raised inside the C
 runtime surface as `CoreError`.
