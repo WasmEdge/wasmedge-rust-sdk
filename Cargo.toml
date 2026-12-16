@@ -17,6 +17,7 @@ wasmedge-types.workspace = true
 
 [workspace.dependencies]
 async-wasi = { path = "crates/async-wasi", version = "0.2.2" }
+bytemuck = "1.25"
 parking_lot = "0.12.1"
 wasmedge-macro = { path = "crates/wasmedge-macro", version = "0.6" }
 wasmedge-types = { path = "crates/wasmedge-types", version = "0.6.1" }

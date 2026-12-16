@@ -6,6 +6,7 @@
 //! restricts the size to which the memory can grow later.
 
 use crate::{ffi, types::WasmEdgeLimit, utils::check, WasmEdgeResult};
+use bytemuck::{AnyBitPattern, NoUninit};
 use wasmedge_types::error::{CoreError, CoreExecutionError, MemError, WasmEdgeError};
 
 /// The size of a WebAssembly page in bytes.
@@ -221,10 +222,54 @@ pub(crate) fn aligned<T>(ptr: *const u8) -> Option<*const T> {
     (ptr as usize & (std::mem::align_of::<T>() - 1) == 0).then_some(ptr)
 }
 
+/// The typed views of a memory read and write bytes that a guest controls, so they take only
+/// types without invalid values or uninitialized bytes. None of these compile:
+///
+/// ```compile_fail,E0277
+/// // Only 0 and 1 are bools, and a guest can store any byte.
+/// fn flag(memory: &wasmedge_sys::Memory) -> Option<bool> {
+///     memory.get_ref::<bool>(0).copied()
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// // A reference made of guest bytes could point anywhere in the host.
+/// fn name(memory: &wasmedge_sys::Memory) -> Option<&'static str> {
+///     memory.get_ref::<&'static str>(0).copied()
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// // A mutable view reads the guest bytes too.
+/// fn flags(memory: &wasmedge_sys::Memory) -> Option<&mut [bool]> {
+///     memory.mut_slice::<bool>(0, 1)
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// // A struct has to derive NoUninit, which checks that it has no padding: padding bytes are
+/// // uninitialized, and would carry host bytes to the guest.
+/// #[derive(Clone, Copy)]
+/// #[repr(C)]
+/// struct Padded {
+///     a: u8,
+///     b: u16,
+/// }
+/// fn put(memory: &mut wasmedge_sys::Memory) -> Option<()> {
+///     memory.write(0, Padded { a: 1, b: 2 })
+/// }
+/// ```
+#[cfg(doctest)]
+pub struct TypedViewsTakePlainOldData;
+
 impl Memory {
     /// Returns a reference to the `T` at `offset`, or `None` if it does not fit in the memory or
     /// is not aligned for `T`.
-    pub fn get_ref<T: Sized>(&self, offset: usize) -> Option<&T> {
+    ///
+    /// A guest can store any bytes there, so every bit pattern has to be a valid `T`, as
+    /// [AnyBitPattern] promises. Integers and floats are, and so is a `#[repr(C)]` struct of them
+    /// that derives [Pod](bytemuck::Pod) or [AnyBitPattern].
+    pub fn get_ref<T: AnyBitPattern>(&self, offset: usize) -> Option<&T> {
         let (offset, bytes) = view_range::<T>(offset, 1)?;
         unsafe {
             let ptr = aligned::<T>(self.data_pointer(offset, bytes).ok()?)?;
@@ -234,7 +279,9 @@ impl Memory {
 
     /// Returns the `len` values of `T` at `offset`, or `None` if they do not fit in the memory or
     /// are not aligned for `T`.
-    pub fn slice<T: Sized>(&self, offset: usize, len: usize) -> Option<&[T]> {
+    ///
+    /// Every bit pattern has to be a valid `T`, as for [get_ref](Self::get_ref).
+    pub fn slice<T: AnyBitPattern>(&self, offset: usize, len: usize) -> Option<&[T]> {
         let (offset, bytes) = view_range::<T>(offset, len)?;
         unsafe {
             let ptr = aligned::<T>(self.data_pointer(offset, bytes).ok()?)?;
@@ -244,7 +291,10 @@ impl Memory {
 
     /// Returns a mutable reference to the `T` at `offset`, or `None` if it does not fit in the
     /// memory or is not aligned for `T`.
-    pub fn get_ref_mut<T: Sized>(&mut self, offset: usize) -> Option<&mut T> {
+    ///
+    /// Every bit pattern has to be a valid `T`, as for [get_ref](Self::get_ref), and a `T` must
+    /// not have uninitialized bytes, as for [write](Self::write).
+    pub fn get_ref_mut<T: AnyBitPattern + NoUninit>(&mut self, offset: usize) -> Option<&mut T> {
         let (offset, bytes) = view_range::<T>(offset, 1)?;
         unsafe {
             let ptr = aligned::<T>(self.data_pointer_mut(offset, bytes).ok()?)?;
@@ -254,8 +304,14 @@ impl Memory {
 
     /// Returns the `len` values of `T` at `offset` as a mutable slice, or `None` if they do not
     /// fit in the memory or are not aligned for `T`.
+    ///
+    /// `T` has the same bounds as for [get_ref_mut](Self::get_ref_mut).
     #[allow(clippy::mut_from_ref)]
-    pub fn mut_slice<T: Sized>(&self, offset: usize, len: usize) -> Option<&mut [T]> {
+    pub fn mut_slice<T: AnyBitPattern + NoUninit>(
+        &self,
+        offset: usize,
+        len: usize,
+    ) -> Option<&mut [T]> {
         let (offset, bytes) = view_range::<T>(offset, len)?;
         unsafe {
             let ptr = aligned::<T>(self.data_pointer(offset, bytes).ok()?)?;
@@ -265,9 +321,15 @@ impl Memory {
 
     /// Writes `data` to the `T` at `offset`, or returns `None` if it does not fit in the memory or
     /// is not aligned for `T`.
-    pub fn write<T: Sized>(&mut self, offset: usize, data: T) -> Option<()> {
-        let p = self.get_ref_mut(offset)?;
-        *p = data;
+    ///
+    /// The guest can read every byte of `data`, so a `T` must not have uninitialized bytes, such
+    /// as padding, as [NoUninit] promises.
+    pub fn write<T: NoUninit>(&mut self, offset: usize, data: T) -> Option<()> {
+        let (offset, bytes) = view_range::<T>(offset, 1)?;
+        unsafe {
+            let ptr = aligned::<T>(self.data_pointer_mut(offset, bytes).ok()?)?;
+            ptr.cast_mut().write(data);
+        }
         Some(())
     }
 }
@@ -424,6 +486,17 @@ mod tests {
         assert!(mem.write(8, 1u64).is_some());
         assert_eq!(mem.get_ref::<u64>(8), Some(&1));
         assert_eq!(mem.get_ref::<u32>(4), Some(&0));
+    }
+
+    #[test]
+    fn test_memory_write_takes_a_type_without_uninit_bytes() {
+        let ty = wasmedge_types::MemoryType::new(1, None, false).unwrap();
+        let mut mem = Memory::create(&ty).unwrap();
+
+        // A bool has no uninitialized bytes, so it can be written, though not viewed: a guest
+        // can store a byte that is not a bool.
+        assert!(mem.write(3, true).is_some());
+        assert_eq!(mem.get_ref::<u8>(3), Some(&1));
     }
 
     #[test]
