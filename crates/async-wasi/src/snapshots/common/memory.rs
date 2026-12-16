@@ -45,6 +45,23 @@ use std::{
 #[cfg(doctest)]
 pub struct ViewsTakePlainOldData;
 
+/// The slices of [get_iovec](Memory::get_iovec) borrow the memory, so it cannot change while they
+/// are alive. This does not compile:
+///
+/// ```compile_fail,E0502
+/// use async_wasi::snapshots::common::{
+///     memory::{Memory, WasmPtr},
+///     types::__wasi_ciovec_t,
+/// };
+/// fn keep<M: Memory>(mem: &mut M, iovs: WasmPtr<__wasi_ciovec_t>, n: WasmPtr<u32>) -> usize {
+///     let bufs = mem.get_iovec(iovs, 1).unwrap();
+///     mem.write_data(n, 0).unwrap();
+///     bufs.len()
+/// }
+/// ```
+#[cfg(doctest)]
+pub struct IovecSlicesBorrowTheMemory;
+
 pub trait Memory {
     /// Returns the `T` at `offset`. A guest can store any bytes there, so every bit pattern has to
     /// be a valid `T`.
@@ -53,11 +70,13 @@ pub trait Memory {
     /// Returns the `len` values of `T` at `offset`, with the bounds of [get_data](Self::get_data).
     fn get_slice<T: AnyBitPattern>(&self, offset: WasmPtr<T>, len: usize) -> Result<&[T], Errno>;
 
-    fn get_iovec<'a>(
+    /// Returns the buffers that the `iovec_len` iovecs at `iovec_ptr` point at, for a write to
+    /// send. The slices borrow the memory, so it cannot change while they are alive.
+    fn get_iovec(
         &self,
         iovec_ptr: WasmPtr<__wasi_ciovec_t>,
         iovec_len: __wasi_size_t,
-    ) -> Result<Vec<IoSlice<'a>>, Errno>;
+    ) -> Result<Vec<IoSlice<'_>>, Errno>;
 
     /// Returns a mutable reference to the `T` at `offset`. Every bit pattern has to be a valid
     /// `T`, as for [get_data](Self::get_data), and a `T` must not have uninitialized bytes, as
