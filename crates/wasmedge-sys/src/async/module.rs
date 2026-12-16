@@ -10,7 +10,7 @@ use async_wasi::snapshots::{
     common::{
         error::Errno,
         memory::WasmPtr,
-        types::{__wasi_ciovec_t, __wasi_size_t},
+        types::{__wasi_ciovec_t, __wasi_iovec_t, __wasi_size_t},
     },
     preview_1 as p, WasiCtx,
 };
@@ -2361,6 +2361,30 @@ fn to_wasm_return(r: Result<(), Errno>) -> Vec<WasmValue> {
     vec![WasmValue::from_i32(code as i32)]
 }
 
+/// Returns how many of the `iovecs`, from the first, have buffers that do not overlap one another.
+/// An empty buffer overlaps nothing.
+fn disjoint_prefix(iovecs: &[__wasi_iovec_t]) -> usize {
+    // The buffers kept so far map their starts to their ends. They do not overlap, so the one that
+    // starts last before a new buffer ends is the only one that the new buffer can overlap.
+    let mut kept = std::collections::BTreeMap::new();
+    for (i, iovec) in iovecs.iter().enumerate() {
+        let start = u64::from(iovec.buf);
+        let end = start + u64::from(iovec.buf_len);
+        if start == end {
+            continue;
+        }
+        let overlaps = kept
+            .range(..end)
+            .next_back()
+            .is_some_and(|(_, &prev_end)| prev_end > start);
+        if overlaps {
+            return i;
+        }
+        kept.insert(start, end);
+    }
+    iovecs.len()
+}
+
 impl async_wasi::snapshots::common::memory::Memory for Memory {
     fn get_data<T: AnyBitPattern>(&self, offset: WasmPtr<T>) -> Result<&T, Errno> {
         let (offset, bytes) = view_range::<T>(offset.0, 1).ok_or(Errno::__WASI_ERRNO_FAULT)?;
@@ -2437,21 +2461,25 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
         iovec_ptr: WasmPtr<async_wasi::snapshots::env::wasi_types::__wasi_iovec_t>,
         iovec_len: async_wasi::snapshots::env::wasi_types::__wasi_size_t,
     ) -> Result<Vec<std::io::IoSliceMut<'_>>, Errno> {
-        unsafe {
-            let iovec = self.get_slice(iovec_ptr, iovec_len as usize)?.to_vec();
-            let mut result = Vec::with_capacity(iovec.len());
-            for i in iovec {
-                let ptr = self
-                    .data_pointer_mut(i.buf.into(), i.buf_len.into())
-                    .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
-                let s = std::io::IoSliceMut::new(std::slice::from_raw_parts_mut(
-                    ptr,
-                    i.buf_len as usize,
-                ));
-                result.push(s);
-            }
-            Ok(result)
+        let iovec = self.get_slice(iovec_ptr, iovec_len as usize)?.to_vec();
+        // Every buffer has to be inside the memory.
+        let mut bufs = Vec::with_capacity(iovec.len());
+        for i in &iovec {
+            let ptr = unsafe { self.data_pointer_mut(i.buf.into(), i.buf_len.into()) }
+                .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
+            bufs.push((ptr, i.buf_len as usize));
         }
+        // Mutable slices must not overlap, so hand out the buffers up to the first one that
+        // overlaps an earlier one. A read into fewer buffers is a short read.
+        bufs.truncate(disjoint_prefix(&iovec));
+        Ok(bufs
+            .into_iter()
+            .map(|(ptr, len)| {
+                // SAFETY: the buffer is inside the memory, which `self` borrows mutably for as long
+                // as the slices live, and it overlaps none of the other buffers.
+                std::io::IoSliceMut::new(unsafe { std::slice::from_raw_parts_mut(ptr, len) })
+            })
+            .collect())
     }
 
     fn write_data<T: NoUninit>(&mut self, offset: WasmPtr<T>, data: T) -> Result<(), Errno> {
@@ -2521,6 +2549,55 @@ mod tests {
         let ptr = WasmPtr::<u64>::from(8);
         assert_eq!(WasiMemory::write_data(&mut mem, ptr, 1), Ok(()));
         assert_eq!(WasiMemory::get_data(&mem, ptr), Ok(&1));
+    }
+
+    #[test]
+    fn test_wasi_mut_iovec_hands_out_disjoint_buffers() {
+        use async_wasi::snapshots::{
+            common::memory::Memory as WasiMemory, env::wasi_types::__wasi_iovec_t,
+        };
+
+        // Writes the iovecs, as (buf, buf_len), at the start of the memory.
+        fn put_iovecs(mem: &mut Memory, iovecs: &[(u32, u32)]) -> (WasmPtr<__wasi_iovec_t>, u32) {
+            for (i, &(buf, buf_len)) in iovecs.iter().enumerate() {
+                mem.write(i * 8, buf).unwrap();
+                mem.write(i * 8 + 4, buf_len).unwrap();
+            }
+            (WasmPtr::from(0), iovecs.len() as u32)
+        }
+
+        let ty = wasmedge_types::MemoryType::new(1, None, false).unwrap();
+        let mut mem = Memory::create(&ty).unwrap();
+        let base = unsafe { mem.data_pointer(0, 1) }.unwrap() as usize;
+        // Checks the buffers handed out, as (offset, length): the buffers up to the first one that
+        // overlaps an earlier one.
+        let mut check = |iovecs: &[(u32, u32)], expected: &[(usize, usize)]| {
+            let (ptr, len) = put_iovecs(&mut mem, iovecs);
+            let bufs = WasiMemory::mut_iovec(&mut mem, ptr, len).unwrap();
+            let got: Vec<_> = bufs
+                .iter()
+                .map(|buf| (buf.as_ptr() as usize - base, buf.len()))
+                .collect();
+            assert_eq!(got, expected, "{iovecs:?}");
+        };
+        // adjacent buffers do not overlap
+        check(&[(256, 8), (264, 8)], &[(256, 8), (264, 8)]);
+        // the third buffer overlaps the first
+        check(&[(256, 8), (272, 8), (260, 8)], &[(256, 8), (272, 8)]);
+        // the same buffer twice
+        check(&[(256, 8), (256, 8)], &[(256, 8)]);
+        // a buffer inside an earlier one
+        check(&[(256, 16), (300, 4), (260, 4)], &[(256, 16), (300, 4)]);
+        // empty buffers overlap nothing
+        check(
+            &[(256, 0), (256, 8), (260, 0)],
+            &[(256, 0), (256, 8), (260, 0)],
+        );
+
+        // A buffer outside the memory faults, even after an overlap.
+        let (ptr, len) = put_iovecs(&mut mem, &[(256, 8), (256, 8), (65536, 8)]);
+        let fault = Errno::__WASI_ERRNO_FAULT;
+        assert_eq!(WasiMemory::mut_iovec(&mut mem, ptr, len).err(), Some(fault));
     }
 
     #[tokio::test]

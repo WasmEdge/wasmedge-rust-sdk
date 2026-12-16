@@ -75,6 +75,10 @@ pub trait Memory {
         len: usize,
     ) -> Result<&mut [T], Errno>;
 
+    /// Returns the buffers that the `iovec_len` iovecs at `iovec_ptr` point at, for a read to fill.
+    /// The slices are mutable, so they must not overlap: return the buffers up to the first one
+    /// that overlaps an earlier one. A read into fewer buffers is a short read, which readv may
+    /// return as well.
     fn mut_iovec(
         &mut self,
         iovec_ptr: WasmPtr<__wasi_iovec_t>,
