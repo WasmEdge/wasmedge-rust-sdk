@@ -159,7 +159,6 @@ runtime surface as `CoreError`.
   unlocked step in the same job generates it; on a fresh clone `cargo test --locked` fails outright.
 - MSRV 1.71 is documented in prose only (README + lib.rs docs) — no `rust-version` key in any manifest.
 - All crates are edition 2021, but `.rustfmt.toml` deliberately pins `style_edition = "2015"`.
-- `src/dock.rs` (~500 lines) is dead code — the module is commented out at src/lib.rs:103.
 - `test-wasm/` is excluded from the workspace and targets `wasm32-unknown-unknown`; workspace-wide cargo
   commands do not touch it.
 - `.github/workflows/ci-build.yml` is a scheduled canary against WasmEdge development HEAD (Mondays 03:00 UTC

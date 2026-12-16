@@ -101,10 +101,6 @@
 #[cfg_attr(docsrs, doc(cfg(feature = "aot")))]
 mod compiler;
 pub mod config;
-
-// #[cfg(feature = "dock")]
-// pub mod dock;
-
 mod import;
 mod instance;
 #[doc(hidden)]
