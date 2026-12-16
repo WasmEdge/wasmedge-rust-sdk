@@ -14,6 +14,7 @@ use async_wasi::snapshots::{
     },
     preview_1 as p, WasiCtx,
 };
+use bytemuck::{AnyBitPattern, NoUninit};
 use std::{
     future::Future,
     ops::{Deref, DerefMut},
@@ -2361,7 +2362,7 @@ fn to_wasm_return(r: Result<(), Errno>) -> Vec<WasmValue> {
 }
 
 impl async_wasi::snapshots::common::memory::Memory for Memory {
-    fn get_data<T: Sized>(&self, offset: WasmPtr<T>) -> Result<&T, Errno> {
+    fn get_data<T: AnyBitPattern>(&self, offset: WasmPtr<T>) -> Result<&T, Errno> {
         let (offset, bytes) = view_range::<T>(offset.0, 1).ok_or(Errno::__WASI_ERRNO_FAULT)?;
         unsafe {
             let ptr = self
@@ -2372,7 +2373,7 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
         }
     }
 
-    fn get_slice<T: Sized>(&self, offset: WasmPtr<T>, len: usize) -> Result<&[T], Errno> {
+    fn get_slice<T: AnyBitPattern>(&self, offset: WasmPtr<T>, len: usize) -> Result<&[T], Errno> {
         let (offset, bytes) = view_range::<T>(offset.0, len).ok_or(Errno::__WASI_ERRNO_FAULT)?;
         unsafe {
             let ptr = self
@@ -2402,7 +2403,10 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
         }
     }
 
-    fn mut_data<T: Sized>(&mut self, offset: WasmPtr<T>) -> Result<&mut T, Errno> {
+    fn mut_data<T: AnyBitPattern + NoUninit>(
+        &mut self,
+        offset: WasmPtr<T>,
+    ) -> Result<&mut T, Errno> {
         let (offset, bytes) = view_range::<T>(offset.0, 1).ok_or(Errno::__WASI_ERRNO_FAULT)?;
         unsafe {
             let ptr = self
@@ -2413,7 +2417,11 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
         }
     }
 
-    fn mut_slice<T: Sized>(&mut self, offset: WasmPtr<T>, len: usize) -> Result<&mut [T], Errno> {
+    fn mut_slice<T: AnyBitPattern + NoUninit>(
+        &mut self,
+        offset: WasmPtr<T>,
+        len: usize,
+    ) -> Result<&mut [T], Errno> {
         let (offset, bytes) = view_range::<T>(offset.0, len).ok_or(Errno::__WASI_ERRNO_FAULT)?;
         unsafe {
             let ptr = self
@@ -2446,10 +2454,8 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
         }
     }
 
-    fn write_data<T: Sized>(&mut self, offset: WasmPtr<T>, data: T) -> Result<(), Errno> {
-        let p = self.mut_data(offset)?;
-        *p = data;
-        Ok(())
+    fn write_data<T: NoUninit>(&mut self, offset: WasmPtr<T>, data: T) -> Result<(), Errno> {
+        Memory::write(self, offset.0, data).ok_or(Errno::__WASI_ERRNO_FAULT)
     }
 }
 
