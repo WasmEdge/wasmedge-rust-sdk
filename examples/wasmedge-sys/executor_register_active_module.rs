@@ -1,4 +1,4 @@
-use wasmedge_sys::{Config, Executor, Loader, Store, Validator};
+use wasmedge_sys::{AsInstance, Config, Executor, Loader, Store, Validator};
 use wasmedge_types::wat2wasm;
 
 #[cfg_attr(test, test)]

@@ -7,14 +7,14 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 
 /// Defines Config struct used to check/set the configuration options.
 ///
-/// [Config](crate::Config) manages the configuration options, which are used to initiate [Loader](crate::Loader), [Validator](crate::Validator), [Executor](crate::Executor), and [Compiler](crate::Compiler).
+/// [Config] manages the configuration options, which are used to initiate [Loader](crate::Loader), [Validator](crate::Validator), [Executor](crate::Executor), and [Compiler](crate::Compiler).
 ///
 /// The configuration options are categorized into the following four groups:
 ///
 /// - **WebAssembly Proposals**
 ///
 ///   This group of options are used to turn on/off the WebAssembly proposals. They are effective to any WasmEdge
-///   context created with [Config](crate::Config).
+///   context created with [Config].
 ///     
 ///     - `MultiMemories` enables to use multiple memories within a single Wasm module.
 ///
@@ -84,16 +84,13 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///
 ///       Also see [Component Model Proposal](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Explainer.md).
 ///
-/// - **Host Registrations**
-///     - `Wasi` turns on the `WASI` support.
-///
-///     - `WasmEdgeProcess` turns on the `wasmedge_process` support.
-///     
 /// - **Memory Management**
-///     - `maximum_memory_page` limits the page size of [Memory](crate::Memory).
+///     - `max_memory_pages` limits the pages, of 64 KiB each, that a [Memory](crate::Memory) may hold.
 ///
 /// - **Runtime**
 ///     - `allow_afunix` allows the use of `AF_UNIX` sockets in the WASI socket implementation.
+///
+///     - `max_stack_size` limits the bytes of stack that one execution may use.
 ///
 /// - **AOT Compilation**
 ///
@@ -140,9 +137,14 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///
 ///       Since WasmEdge 0.17.0, only the AOT mode loads the AOT custom sections from a universal WASM
 ///       file or `dlopen`s a shared-library WASM artifact; in the other modes, the AOT data is ignored.
+///       Since WasmEdge 0.17.2, the other modes reject shared-library WASM artifacts.
+///
+///       JIT support is not designed yet: WasmEdge compiles in the JIT mode only through its VM API
+///       (`WasmEdge_VM*`), which this crate does not wrap, so an [Executor](crate::Executor)
+///       interprets the WASM in that mode.
 ///
 /// API users can first set the options of interest, such as those related to the WebAssembly proposals,
-/// host registrations, AOT compiler options, and etc., then apply the configuration
+/// AOT compiler options, and etc., then apply the configuration
 /// to create other WasmEdge runtime structs.
 #[derive(Debug)]
 pub struct Config {
@@ -154,7 +156,7 @@ impl Drop for Config {
     }
 }
 impl Config {
-    /// Creates a new [Config](crate::Config).
+    /// Creates a new [Config].
     ///
     /// # Error
     ///
@@ -174,13 +176,32 @@ impl Config {
     /// # Argument
     ///
     /// * `count` - The page count (64KB per page).
-    pub fn set_max_memory_pages(&mut self, count: u32) {
-        unsafe { ffi::WasmEdge_ConfigureSetMaxMemoryPage(self.inner.0, count.into()) }
+    pub fn set_max_memory_pages(&mut self, count: u64) {
+        unsafe { ffi::WasmEdge_ConfigureSetMaxMemoryPage(self.inner.0, count) }
     }
 
     /// Returns the number of the memory pages available.
-    pub fn get_max_memory_pages(&self) -> u32 {
-        unsafe { ffi::WasmEdge_ConfigureGetMaxMemoryPage(self.inner.0) as u32 }
+    pub fn get_max_memory_pages(&self) -> u64 {
+        unsafe { ffi::WasmEdge_ConfigureGetMaxMemoryPage(self.inner.0) }
+    }
+
+    /// Limits the bytes of stack that one execution may use; going past the limit traps with
+    /// [CallStackExhausted](wasmedge_types::error::CoreExecutionError::CallStackExhausted). By
+    /// default, the limit is 0, which selects the engine default: 8 MiB in the interpreter, which
+    /// counts its own value stack and frames, and 512 KiB of native stack for AOT-compiled code.
+    /// [u64::MAX] removes the limit, but then async calls fail: they run on a stack of their own
+    /// that has to hold the whole limit, since WasmEdge cannot tell where that stack ends.
+    ///
+    /// # Argument
+    ///
+    /// * `size` - The stack size limit in bytes, or 0 for the engine default.
+    pub fn set_max_stack_size(&mut self, size: u64) {
+        unsafe { ffi::WasmEdge_ConfigureSetMaxStackSize(self.inner.0, size) }
+    }
+
+    /// Returns the stack size limit in bytes, where 0 selects the engine default.
+    pub fn get_max_stack_size(&self) -> u64 {
+        unsafe { ffi::WasmEdge_ConfigureGetMaxStackSize(self.inner.0) }
     }
 
     /// Allows or disallows the use of `AF_UNIX` sockets in the WASI socket implementation.
@@ -701,7 +722,13 @@ impl Config {
     ///
     /// Since WasmEdge 0.17.0, only [RunMode::Aot] loads the AOT custom sections from a universal
     /// WASM file or `dlopen`s a shared-library WASM artifact; in the other modes, the AOT data is
-    /// ignored and the WASM runs in the selected engine.
+    /// ignored. Since WasmEdge 0.17.2, the other modes reject shared-library WASM artifacts
+    /// instead of reloading their embedded WASM.
+    ///
+    /// JIT support is not designed yet: WasmEdge compiles in [RunMode::Jit] only through its VM
+    /// API (`WasmEdge_VM*`), which this crate does not wrap, so an [Executor](crate::Executor)
+    /// interprets the WASM in that mode. The mode is deprecated because it cannot be used until
+    /// that support is designed.
     ///
     /// # Argument
     ///
@@ -969,6 +996,7 @@ mod tests {
         assert!(!config.is_instruction_counting());
         assert!(!config.is_time_measuring());
         assert_eq!(config.get_max_memory_pages(), 65536);
+        assert_eq!(config.get_max_stack_size(), 0);
         #[cfg(feature = "aot")]
         assert_eq!(
             config.get_aot_optimization_level(),
@@ -1042,8 +1070,11 @@ mod tests {
         assert_eq!(config.get_run_mode(), RunMode::Aot);
 
         // check the run mode round-trip
-        config.set_run_mode(RunMode::Jit);
-        assert_eq!(config.get_run_mode(), RunMode::Jit);
+        #[allow(deprecated)]
+        {
+            config.set_run_mode(RunMode::Jit);
+            assert_eq!(config.get_run_mode(), RunMode::Jit);
+        }
         config.set_run_mode(RunMode::Interpreter);
         assert_eq!(config.get_run_mode(), RunMode::Interpreter);
 
@@ -1070,9 +1101,18 @@ mod tests {
         assert!(config.reference_types_enabled());
         assert!(!config.gc_enabled());
 
-        // set maximum memory pages
+        // set maximum memory pages, up to the u64 that memory64 needs
         config.set_max_memory_pages(10);
         assert_eq!(config.get_max_memory_pages(), 10);
+        config.set_max_memory_pages(1 << 32);
+        assert_eq!(config.get_max_memory_pages(), 1 << 32);
+        config.set_max_memory_pages(10);
+
+        // set the stack size limit
+        config.set_max_stack_size(1 << 20);
+        assert_eq!(config.get_max_stack_size(), 1 << 20);
+        config.set_max_stack_size(u64::MAX);
+        assert_eq!(config.get_max_stack_size(), u64::MAX);
         #[cfg(feature = "aot")]
         config.set_aot_optimization_level(CompilerOptimizationLevel::Oz);
         #[cfg(feature = "aot")]

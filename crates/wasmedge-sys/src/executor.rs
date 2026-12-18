@@ -2,7 +2,7 @@
 
 use super::ffi;
 #[cfg(all(feature = "async", target_os = "linux"))]
-use crate::r#async::fiber::{AsyncState, FiberFuture};
+use crate::r#async::fiber::{fiber_stack, AsyncState, FiberFuture};
 
 #[cfg(all(feature = "async", target_os = "linux", not(target_env = "musl")))]
 use crate::r#async::fiber::TimeoutFiberFuture;
@@ -16,7 +16,7 @@ use crate::{
 };
 #[cfg(all(target_os = "linux", not(target_env = "musl")))]
 use std::os::raw::c_void;
-use wasmedge_types::error::WasmEdgeError;
+use wasmedge_types::error::{CoreError, CoreExecutionError, WasmEdgeError};
 
 #[cfg(all(target_os = "linux", not(target_env = "musl")))]
 pub(crate) struct JmpState {
@@ -89,6 +89,9 @@ pub(crate) unsafe fn init_signal_listen() {
 #[derive(Debug)]
 pub struct Executor {
     pub(crate) inner: InnerExecutor,
+    /// The stack size limit of the config, which sizes the stack of an async call.
+    #[cfg(all(feature = "async", target_os = "linux"))]
+    max_stack_size: u64,
 }
 
 impl Drop for Executor {
@@ -138,6 +141,8 @@ impl Executor {
 
             Ok(Executor {
                 inner: InnerExecutor(ctx),
+                #[cfg(all(feature = "async", target_os = "linux"))]
+                max_stack_size: config.map_or(0, Config::get_max_stack_size),
             })
         }
     }
@@ -161,6 +166,7 @@ impl Executor {
         params: impl IntoIterator<Item = WasmValue>,
     ) -> WasmEdgeResult<Vec<WasmValue>> {
         let raw_params = params.into_iter().map(|x| x.as_raw()).collect::<Vec<_>>();
+        let param_len = param_len(&raw_params)?;
 
         // get the length of the function's returns
         let func_ty = func
@@ -174,7 +180,7 @@ impl Executor {
                 self.inner.0,
                 func.get_func_raw(),
                 raw_params.as_ptr(),
-                raw_params.len() as u32,
+                param_len,
                 returns.as_mut_ptr(),
                 returns_len as u32,
             ))?;
@@ -209,6 +215,7 @@ impl Executor {
         use wasmedge_types::error;
 
         let raw_params = params.into_iter().map(|x| x.as_raw()).collect::<Vec<_>>();
+        let param_len = param_len(&raw_params)?;
         // get the length of the function's returns
         let func_ty = func
             .ty()
@@ -250,7 +257,7 @@ impl Executor {
                         self.inner.0,
                         func.get_func_raw(),
                         raw_params.as_ptr(),
-                        raw_params.len() as u32,
+                        param_len,
                         returns.as_mut_ptr(),
                         returns_len as u32,
                     ));
@@ -288,7 +295,8 @@ impl Executor {
         func: &mut Function,
         params: impl IntoIterator<Item = WasmValue> + Send,
     ) -> WasmEdgeResult<Vec<WasmValue>> {
-        FiberFuture::on_fiber(async_state, || self.call_func(func, params))
+        let stack = fiber_stack(self.max_stack_size)?;
+        FiberFuture::on_fiber(async_state, stack, || self.call_func(func, params))
             .await
             .unwrap()
     }
@@ -321,8 +329,9 @@ impl Executor {
         timeout: std::time::Duration,
     ) -> WasmEdgeResult<Vec<WasmValue>> {
         use wasmedge_types::error;
+        let stack = fiber_stack(self.max_stack_size)?;
         let ldd = std::time::SystemTime::now() + timeout;
-        TimeoutFiberFuture::on_fiber(async_state, || self.call_func(func, params), ldd)
+        TimeoutFiberFuture::on_fiber(async_state, stack, || self.call_func(func, params), ldd)
             .await
             .map_err(|_| Box::new(error::WasmEdgeError::ExecuteTimeout))?
     }
@@ -344,6 +353,7 @@ impl Executor {
         params: impl IntoIterator<Item = WasmValue>,
     ) -> WasmEdgeResult<Vec<WasmValue>> {
         let raw_params = params.into_iter().map(|x| x.as_raw()).collect::<Vec<_>>();
+        let param_len = param_len(&raw_params)?;
 
         // get the length of the function's returns
         let func_ty = func_ref.ty().unwrap();
@@ -355,7 +365,7 @@ impl Executor {
                 self.inner.0,
                 func_ref.get_func_raw(),
                 raw_params.as_ptr(),
-                raw_params.len() as u32,
+                param_len,
                 returns.as_mut_ptr(),
                 returns_len as u32,
             ))?;
@@ -386,10 +396,21 @@ impl Executor {
         func_ref: &mut FuncRef,
         params: impl IntoIterator<Item = WasmValue> + Send,
     ) -> WasmEdgeResult<Vec<WasmValue>> {
-        FiberFuture::on_fiber(async_state, || self.call_func_ref(func_ref, params))
+        let stack = fiber_stack(self.max_stack_size)?;
+        FiberFuture::on_fiber(async_state, stack, || self.call_func_ref(func_ref, params))
             .await
             .unwrap()
     }
+}
+
+/// Returns the count of `params` as the C API takes it: a call with more parameters than that
+/// matches no function signature.
+fn param_len(params: &[ffi::WasmEdge_Value]) -> WasmEdgeResult<u32> {
+    u32::try_from(params.len()).map_err(|_| {
+        Box::new(WasmEdgeError::Core(CoreError::Execution(
+            CoreExecutionError::FuncSigMismatch,
+        )))
+    })
 }
 
 impl Executor {

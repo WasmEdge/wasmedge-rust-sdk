@@ -6,7 +6,7 @@ use wasmedge_sys as sys;
 
 /// Defines compiled in-memory representation of an input WASM binary.
 ///
-/// A [Module] is a compiled in-memory representation of an input WebAssembly binary. In the instantiation process, a [Module] is instatiated to a module [instance](crate::Instance), from which the exported [function](crate::Func), [table](crate::Table), [memory](crate::Memory), and [global](crate::Global) instances can be fetched.
+/// A [Module] is a compiled in-memory representation of an input WebAssembly binary. In the instantiation process, a [Module] is instatiated to a module [instance](crate::Instance), from which the exported [function](sys::Function), [table](sys::Table), [memory](sys::Memory), and [global](sys::Global) instances can be fetched.
 #[derive(Debug, Clone)]
 pub struct Module {
     pub(crate) inner: Arc<sys::Module>,

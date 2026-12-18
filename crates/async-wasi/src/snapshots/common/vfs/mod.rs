@@ -27,6 +27,7 @@ impl From<&ReaddirEntity> for wasi_types::__wasi_dirent_t {
             d_ino: ent.inode.to_le(),
             d_namlen: (ent.name.len() as u32).to_le(),
             d_type: ent.filetype.0,
+            __pad0: [0; 3],
         }
     }
 }
@@ -47,6 +48,8 @@ impl From<&FdStat> for wasi_types::__wasi_fdstat_t {
             fs_rights_base: fdstat.fs_rights_base.bits(),
             fs_rights_inheriting: fdstat.fs_rights_inheriting.bits(),
             fs_flags: fdstat.flags.bits(),
+            __pad0: 0,
+            __pad1: [0; 4],
         }
     }
 }
@@ -75,6 +78,7 @@ impl From<Filestat> for wasi_types::__wasi_filestat_t {
             dev: 3,
             ino: stat.inode,
             filetype: stat.filetype.0,
+            __pad0: [0; 7],
             nlink: stat.nlink,
             size: stat.size,
             atim: stat
@@ -367,27 +371,22 @@ pub trait WasiDir: WasiNode {
 
     fn fd_readdir(&self, cursor: usize, write_buf: &mut [u8]) -> Result<usize, Errno> {
         fn write_dirent(entity: &ReaddirEntity, write_buf: &mut [u8]) -> usize {
-            unsafe {
-                use wasi_types::__wasi_dirent_t;
-                const __wasi_dirent_t_size: usize = std::mem::size_of::<__wasi_dirent_t>();
-                let ent = __wasi_dirent_t::from(entity);
-                let ent_bytes_ptr = (&ent) as *const __wasi_dirent_t;
-                let ent_bytes =
-                    std::slice::from_raw_parts(ent_bytes_ptr as *const u8, __wasi_dirent_t_size);
-                let dirent_copy_len = write_buf.len().min(__wasi_dirent_t_size);
-                write_buf[..dirent_copy_len].copy_from_slice(&ent_bytes[..dirent_copy_len]);
-                if dirent_copy_len < __wasi_dirent_t_size {
-                    return dirent_copy_len;
-                }
-
-                let name_bytes = entity.name.as_bytes();
-                let name_len = name_bytes.len();
-                let name_copy_len = (write_buf.len() - dirent_copy_len).min(name_len);
-                write_buf[dirent_copy_len..dirent_copy_len + name_copy_len]
-                    .copy_from_slice(&name_bytes[..name_copy_len]);
-
-                dirent_copy_len + name_copy_len
+            let ent = wasi_types::__wasi_dirent_t::from(entity);
+            // The dirent spells out its padding, so all its bytes are initialized.
+            let ent_bytes = bytemuck::bytes_of(&ent);
+            let dirent_copy_len = write_buf.len().min(ent_bytes.len());
+            write_buf[..dirent_copy_len].copy_from_slice(&ent_bytes[..dirent_copy_len]);
+            if dirent_copy_len < ent_bytes.len() {
+                return dirent_copy_len;
             }
+
+            let name_bytes = entity.name.as_bytes();
+            let name_len = name_bytes.len();
+            let name_copy_len = (write_buf.len() - dirent_copy_len).min(name_len);
+            write_buf[dirent_copy_len..dirent_copy_len + name_copy_len]
+                .copy_from_slice(&name_bytes[..name_copy_len]);
+
+            dirent_copy_len + name_copy_len
         }
 
         let buflen = write_buf.len();

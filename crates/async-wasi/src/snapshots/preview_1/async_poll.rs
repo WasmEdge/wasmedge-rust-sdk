@@ -15,9 +15,11 @@ fn handle_event_err(type_: SubscriptionFdType, errno: Errno) -> __wasi_event_t {
         userdata: 0,
         error: errno.0,
         type_: 0,
+        __pad0: [0; 5],
         fd_readwrite: __wasi_event_fd_readwrite_t {
             nbytes: 0,
             flags: 0,
+            __pad0: [0; 6],
         },
     };
     match type_ {
@@ -52,9 +54,11 @@ async fn wait_fd(
                     userdata,
                     error: 0,
                     type_,
+                    __pad0: [0; 5],
                     fd_readwrite: __wasi_event_fd_readwrite_t {
                         nbytes: 0,
                         flags: 0,
+                        __pad0: [0; 6],
                     },
                 },
                 if connecting { Some(fd_index) } else { None },
@@ -64,9 +68,11 @@ async fn wait_fd(
                     userdata,
                     error: Errno::from(e).0,
                     type_,
+                    __pad0: [0; 5],
                     fd_readwrite: __wasi_event_fd_readwrite_t {
                         nbytes: 0,
                         flags: __wasi_eventrwflags_t::__WASI_EVENTRWFLAGS_FD_READWRITE_HANGUP,
+                        __pad0: [0; 6],
                     },
                 },
                 None,

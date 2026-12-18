@@ -1,11 +1,11 @@
-use crate::{io::WasmValTypeList, FuncType, WasmEdgeResult};
+use crate::{import::UNBUILT_MODULE_NOT_FINALIZED, io::WasmValTypeList, FuncType, WasmEdgeResult};
 use sys::r#async::{
     function::{AsyncFn, AsyncFunction},
     module::AsyncImportObject,
 };
 use wasmedge_sys::{self as sys};
 
-/// Creates a [async import object](sys::r#async::module::AsyncImportObject).
+/// Creates a [async import object](AsyncImportObject).
 ///
 #[derive(Debug)]
 pub struct ImportObjectBuilder<Data: Send> {
@@ -18,13 +18,13 @@ impl<Data: Send> ImportObjectBuilder<Data> {
         Ok(Self { import_object })
     }
 
-    /// Adds a [host function](crate::Func) to the [ImportObject] to create.
+    /// Adds a [host function](AsyncFunction) to the [ImportObject] to create.
     ///
     /// N.B. that this function can be used in thread-safe scenarios.
     ///
     /// # Arguments
     ///
-    /// * `name` - The exported name of the [host function](crate::Func) to add.
+    /// * `name` - The exported name of the [host function](AsyncFunction) to add.
     ///
     /// * `real_func` - The native function.
     ///
@@ -32,7 +32,7 @@ impl<Data: Send> ImportObjectBuilder<Data> {
     ///
     /// # error
     ///
-    /// If fail to create or add the [host function](crate::Func), then an error is returned.
+    /// If fail to create or add the [host function](AsyncFunction), then an error is returned.
     pub fn with_func<Args, Rets>(
         &mut self,
         name: impl AsRef<str>,
@@ -52,17 +52,17 @@ impl<Data: Send> ImportObjectBuilder<Data> {
             0,
         )?;
 
-        self.import_object.add_async_func(name, func);
+        self.import_object.add_async_func(name, func)?;
         Ok(self)
     }
 
-    /// Adds a [host function](crate::Func) to the [ImportObject] to create.
+    /// Adds a [host function](AsyncFunction) to the [ImportObject] to create.
     ///
     /// N.B. that this function can be used in thread-safe scenarios.
     ///
     /// # Arguments
     ///
-    /// * `name` - The exported name of the [host function](crate::Func) to add.
+    /// * `name` - The exported name of the [host function](AsyncFunction) to add.
     ///
     /// * `ty` - The function type.
     ///
@@ -72,7 +72,7 @@ impl<Data: Send> ImportObjectBuilder<Data> {
     ///
     /// # error
     ///
-    /// If fail to create or add the [host function](crate::Func), then an error is returned.
+    /// If fail to create or add the [host function](AsyncFunction), then an error is returned.
     pub fn with_func_by_type(
         &mut self,
         name: impl AsRef<str>,
@@ -86,7 +86,7 @@ impl<Data: Send> ImportObjectBuilder<Data> {
             0,
         )?;
 
-        self.import_object.add_async_func(name, func);
+        self.import_object.add_async_func(name, func)?;
         Ok(self)
     }
 
@@ -99,7 +99,9 @@ impl<Data: Send> ImportObjectBuilder<Data> {
     /// * `global` - The wasm [global instance](crate::Global) to add.
     ///
     pub fn with_global(mut self, name: impl AsRef<str>, global: sys::Global) -> Self {
-        self.import_object.add_global(name, global);
+        self.import_object
+            .add_global(name, global)
+            .expect(UNBUILT_MODULE_NOT_FINALIZED);
         self
     }
 
@@ -112,7 +114,9 @@ impl<Data: Send> ImportObjectBuilder<Data> {
     /// * `memory` - The wasm [memory instance](crate::Memory) to add.
     ///
     pub fn with_memory(mut self, name: impl AsRef<str>, memory: sys::Memory) -> Self {
-        self.import_object.add_memory(name, memory);
+        self.import_object
+            .add_memory(name, memory)
+            .expect(UNBUILT_MODULE_NOT_FINALIZED);
         self
     }
 
@@ -125,7 +129,9 @@ impl<Data: Send> ImportObjectBuilder<Data> {
     /// * `table` - The wasm [table instance](crate::Table) to add.
     ///
     pub fn with_table(mut self, name: impl AsRef<str>, table: sys::Table) -> Self {
-        self.import_object.add_table(name, table);
+        self.import_object
+            .add_table(name, table)
+            .expect(UNBUILT_MODULE_NOT_FINALIZED);
         self
     }
 

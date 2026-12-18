@@ -5,7 +5,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  WASMEDGE_VERSION: "0.17.1"
+  WASMEDGE_VERSION: "0.18.2"
   # .rustfmt.toml relies on nightly-only options (imports_granularity,
   # group_imports, ...) that stable rustfmt silently ignores.
   RUSTFMT_TOOLCHAIN: "nightly-2026-07-16"
@@ -111,6 +111,13 @@ jobs:
           for example in host_function link_modules linear_memory aot async_host_function; do
             cargo run --locked --features aot,async --example "$example"
           done
+          # examples of the low-level wasmedge-sys API
+          for example in async_host_func async_run_func async_run_registered_func context_data_to_host_func \
+              executor_register_active_module executor_register_named_module fibonacci \
+              func_call_across_different_modes hostfunc hostfunc2 mdbook_example_module_instance \
+              store_get_named_module table_and_funcref threads; do
+            cargo run --locked --features aot,async --example "$example"
+          done
           rustc --edition 2021 --target wasm32-wasip1 examples/guests/wasi_command.rs -o target/wasi-command.wasm
           for example in wasi_command async_wasi; do
             cargo run --locked --example "$example" -- target/wasi-command.wasm
@@ -168,7 +175,6 @@ jobs:
     env:
       WASMEDGE_DIR: ${{ github.workspace }}\WasmEdge
       WASMEDGE_BUILD_DIR: ${{ github.workspace }}\WasmEdge\build
-      WASMEDGE_PLUGIN_PATH: ${{ github.workspace }}\WasmEdge\build\wasmedge\plugins\wasmedge_process
       LD_LIBRARY_PATH: ${{ github.workspace }}\WasmEdge\build\lib\api
     steps:
       - uses: actions/checkout@v7

@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     vm.register_module(None, Module::from_bytes(None, guest)?)?;
 
     // The second page starts 64 KiB from the beginning of memory.
-    let address = 65_536u32;
+    let address = 65_536u64;
     {
         let instance = vm.active_module_mut().ok_or("missing active module")?;
         let mut memory = instance.get_memory_mut("memory")?;

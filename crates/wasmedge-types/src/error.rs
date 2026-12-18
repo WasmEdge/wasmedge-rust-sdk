@@ -176,6 +176,10 @@ pub enum InstanceError {
     #[error("Fail to create WasiModule context")]
     CreateWasi,
     #[error("Fail to create WasmEdgeProcessModule context")]
+    #[deprecated(
+        since = "0.7.0",
+        note = "WasmEdge 0.18 removed the wasmedge_process plug-in"
+    )]
     CreateWasmEdgeProcess,
     #[error("Fail to create ImportModule context")]
     CreateImportModule,
@@ -247,6 +251,10 @@ pub enum VmError {
     #[error("Fail to get Wasi module instance")]
     NotFoundWasiModule,
     #[error("Fail to get WasmEdge_Process module instance")]
+    #[deprecated(
+        since = "0.7.0",
+        note = "WasmEdge 0.18 removed the wasmedge_process plug-in"
+    )]
     NotFoundWasmEdgeProcessModule,
     #[error("Fail to get WasiNn module instance")]
     NotFoundWasiNnModule,
@@ -332,6 +340,12 @@ pub enum CoreCommonError {
     SetValueToConst,
     #[error("set value type mismatch")]
     SetValueErrorType,
+    #[error("invalid AOT/JIT configure")]
+    InvalidAOTConfigure,
+    #[error("Not implemented instructions in AOT/JIT")]
+    AOTNotImpl,
+    #[error("Lazy JIT compilation failure")]
+    LazyCompilationError,
 }
 
 /// The error type for the load phase from WasmEdge Core.
@@ -385,6 +399,8 @@ pub enum CoreLoadError {
     IntegerTooLong,
     #[error("illegal opcode")]
     IllegalOpCode,
+    #[error("END opcode expected")]
+    ENDCodeExpected,
     #[error("invalid wasm grammar")]
     IllegalGrammar,
     #[error("shared memory must have maximum")]
@@ -393,13 +409,23 @@ pub enum CoreLoadError {
     IntrinsicsTableNotFound,
     #[error("malformed table")]
     MalformedTable,
+    #[error("malformed memop flags")]
+    MalformedMemoryOpFlags,
+    #[error("malformed limits flags")]
+    MalformedLimitFlags,
+    #[error("malformed catch flags")]
+    MalformedCatchFlags,
+    #[error("malformed cast flags")]
+    MalformedCastFlags,
 }
 
 /// The error type for the validation phase from WasmEdge Core.
 #[derive(Error, Clone, Debug, PartialEq, Eq)]
 pub enum CoreValidationError {
-    #[error("alignment must not be larger than natural")]
+    #[error("atomic alignment must be natural")]
     InvalidAlignment,
+    #[error("alignment must not be larger than natural")]
+    AlignmentTooLarge,
     #[error("type mismatch")]
     TypeCheckFailed,
     #[error("unknown label")]
@@ -418,6 +444,8 @@ pub enum CoreValidationError {
     InvalidMemoryIdx,
     #[error("unknown global")]
     InvalidGlobalIdx,
+    #[error("unknown tag")]
+    InvalidTagIdx,
     #[error("unknown elem segment")]
     InvalidElemIdx,
     #[error("unknown data segment")]
@@ -428,11 +456,11 @@ pub enum CoreValidationError {
     ConstExprRequired,
     #[error("duplicate export name")]
     DupExportName,
-    #[error("global is immutable")]
+    #[error("immutable global")]
     ImmutableGlobal,
-    #[error("field is immutable")]
+    #[error("immutable field")]
     ImmutableField,
-    #[error("array is immutable")]
+    #[error("immutable array")]
     ImmutableArray,
     #[error("invalid result arity")]
     InvalidResultArity,
@@ -470,6 +498,16 @@ pub enum CoreValidationError {
     ArrayTypesNumtypeRequired,
     #[error("sub type")]
     InvalidSubType,
+    #[error("multiple supertypes")]
+    MultipleSuperTypes,
+    #[error("non-empty tag result type")]
+    InvalidTagResultType,
+    #[error("memory size")]
+    InvalidMemPages64,
+    #[error("table size")]
+    InvalidTableSize64,
+    #[error("offset out of range")]
+    InvalidOffset,
 }
 
 /// The error type for the instantiation phase from WasmEdge Core.
@@ -536,8 +574,18 @@ pub enum CoreExecutionError {
     AccessNullArray,
     #[error("null i31 reference")]
     AccessNullI31,
+    #[error("null exception reference")]
+    AccessNullException,
     #[error("cast failure")]
     CastFailed,
+    #[error("uncaught exception")]
+    UncaughtException,
+    #[error("pending exception")]
+    PendingException,
+    #[error("call stack exhausted")]
+    CallStackExhausted,
+    #[error("allocation failed")]
+    AllocationFailed,
 }
 
 /// The error type for the component model phase from WasmEdge Core.
@@ -553,6 +601,8 @@ pub enum CoreComponentError {
     MalformedInstance,
     #[error("malformed defined type")]
     MalformedDefType,
+    #[error("malformed module type")]
+    MalformedModuleType,
     #[error("malformed record type")]
     MalformedRecordType,
     #[error("malformed variant type")]
@@ -567,6 +617,18 @@ pub enum CoreComponentError {
     UnknownCanonicalOption,
     #[error("malformed name")]
     MalformedName,
+    #[error("component model (loader) not implemented")]
+    ComponentNotImplLoader,
+    #[error("component nesting level exceeded")]
+    ComponentNestLevelExceeded,
+    #[error("non-zero reserved byte")]
+    NonZeroReservedByte,
+    #[error("duplicate 'implements' option in name")]
+    ComponentImplementsDuplicate,
+    #[error("duplicate 'versionsuffix' option in name")]
+    ComponentVersionSuffixDuplicate,
+    #[error("duplicate 'external-id' option in name")]
+    ComponentExternalIdDuplicate,
 }
 
 /// The error type for the host function definition.

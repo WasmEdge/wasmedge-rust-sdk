@@ -3,6 +3,7 @@ use crate::{
     ffi::{self},
     instance::{global::InnerGlobal, memory::InnerMemory, table::InnerTable},
     types::WasmEdgeString,
+    utils::{check, list},
     FuncRef, Function, Global, Memory, Table, WasmEdgeResult,
 };
 
@@ -211,15 +212,11 @@ pub trait AsInstance {
         let len_func_names = self.func_len();
         match len_func_names > 0 {
             true => {
-                let mut func_names = Vec::with_capacity(len_func_names as usize);
-                unsafe {
-                    ffi::WasmEdge_ModuleInstanceListFunction(
-                        self.as_ptr(),
-                        func_names.as_mut_ptr(),
-                        len_func_names,
-                    );
-                    func_names.set_len(len_func_names as usize);
-                }
+                let func_names = unsafe {
+                    list(len_func_names, |ptr, len| {
+                        ffi::WasmEdge_ModuleInstanceListFunction(self.as_ptr(), ptr, len)
+                    })
+                };
 
                 let names = func_names
                     .into_iter()
@@ -293,15 +290,11 @@ pub trait AsInstance {
         let len_table_names = self.table_len();
         match len_table_names > 0 {
             true => {
-                let mut table_names = Vec::with_capacity(len_table_names as usize);
-                unsafe {
-                    ffi::WasmEdge_ModuleInstanceListTable(
-                        self.as_ptr(),
-                        table_names.as_mut_ptr(),
-                        len_table_names,
-                    );
-                    table_names.set_len(len_table_names as usize);
-                }
+                let table_names = unsafe {
+                    list(len_table_names, |ptr, len| {
+                        ffi::WasmEdge_ModuleInstanceListTable(self.as_ptr(), ptr, len)
+                    })
+                };
 
                 let names = table_names
                     .into_iter()
@@ -323,15 +316,11 @@ pub trait AsInstance {
         let len_mem_names = self.mem_len();
         match len_mem_names > 0 {
             true => {
-                let mut mem_names = Vec::with_capacity(len_mem_names as usize);
-                unsafe {
-                    ffi::WasmEdge_ModuleInstanceListMemory(
-                        self.as_ptr(),
-                        mem_names.as_mut_ptr(),
-                        len_mem_names,
-                    );
-                    mem_names.set_len(len_mem_names as usize);
-                }
+                let mem_names = unsafe {
+                    list(len_mem_names, |ptr, len| {
+                        ffi::WasmEdge_ModuleInstanceListMemory(self.as_ptr(), ptr, len)
+                    })
+                };
 
                 let names = mem_names
                     .into_iter()
@@ -353,15 +342,11 @@ pub trait AsInstance {
         let len_global_names = self.global_len();
         match len_global_names > 0 {
             true => {
-                let mut global_names = Vec::with_capacity(len_global_names as usize);
-                unsafe {
-                    ffi::WasmEdge_ModuleInstanceListGlobal(
-                        self.as_ptr(),
-                        global_names.as_mut_ptr(),
-                        len_global_names,
-                    );
-                    global_names.set_len(len_global_names as usize);
-                }
+                let global_names = unsafe {
+                    list(len_global_names, |ptr, len| {
+                        ffi::WasmEdge_ModuleInstanceListGlobal(self.as_ptr(), ptr, len)
+                    })
+                };
 
                 let names = global_names
                     .into_iter()
@@ -473,44 +458,88 @@ impl<T: Sized> AsInstance for ImportModule<T> {
     }
 }
 impl<T: Sized> ImportModule<T> {
-    pub fn add_func(&mut self, name: impl AsRef<str>, func: Function) {
+    /// Adds a [host function](crate::Function) to this module instance under the given name.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`WrongVMWorkflow`](wasmedge_types::error::CoreCommonError::WrongVMWorkflow)
+    /// once the module instance is finalized, which WasmEdge does the first time one of its host
+    /// functions is called. The rejected function is dropped.
+    pub fn add_func(&mut self, name: impl AsRef<str>, func: Function) -> WasmEdgeResult<()> {
         let func_name: WasmEdgeString = name.into();
         unsafe {
-            ffi::WasmEdge_ModuleInstanceAddFunction(
+            check(ffi::WasmEdge_ModuleInstanceAddFunction(
                 self.inner.0,
                 func_name.as_raw(),
                 func.get_func_raw(),
-            );
+            ))?;
         }
+        // The module instance owns the function now.
         std::mem::forget(func);
+        Ok(())
     }
 
-    pub fn add_table(&mut self, name: impl AsRef<str>, table: Table) {
+    /// Adds a [table](crate::Table) to this module instance under the given name.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`WrongVMWorkflow`](wasmedge_types::error::CoreCommonError::WrongVMWorkflow)
+    /// once the module instance is finalized, which WasmEdge does the first time one of its host
+    /// functions is called. The rejected table is dropped.
+    pub fn add_table(&mut self, name: impl AsRef<str>, table: Table) -> WasmEdgeResult<()> {
         let table_name: WasmEdgeString = name.as_ref().into();
         unsafe {
-            ffi::WasmEdge_ModuleInstanceAddTable(self.inner.0, table_name.as_raw(), table.inner.0);
+            check(ffi::WasmEdge_ModuleInstanceAddTable(
+                self.inner.0,
+                table_name.as_raw(),
+                table.inner.0,
+            ))?;
         }
+        // The module instance owns the table now.
         std::mem::forget(table);
+        Ok(())
     }
 
-    pub fn add_memory(&mut self, name: impl AsRef<str>, memory: Memory) {
+    /// Adds a [memory](crate::Memory) to this module instance under the given name.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`WrongVMWorkflow`](wasmedge_types::error::CoreCommonError::WrongVMWorkflow)
+    /// once the module instance is finalized, which WasmEdge does the first time one of its host
+    /// functions is called. The rejected memory is dropped.
+    pub fn add_memory(&mut self, name: impl AsRef<str>, memory: Memory) -> WasmEdgeResult<()> {
         let mem_name: WasmEdgeString = name.as_ref().into();
         unsafe {
-            ffi::WasmEdge_ModuleInstanceAddMemory(self.inner.0, mem_name.as_raw(), memory.inner.0);
+            check(ffi::WasmEdge_ModuleInstanceAddMemory(
+                self.inner.0,
+                mem_name.as_raw(),
+                memory.inner.0,
+            ))?;
         }
+        // The module instance owns the memory now.
         std::mem::forget(memory);
+        Ok(())
     }
 
-    pub fn add_global(&mut self, name: impl AsRef<str>, global: Global) {
+    /// Adds a [global](crate::Global) to this module instance under the given name.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`WrongVMWorkflow`](wasmedge_types::error::CoreCommonError::WrongVMWorkflow)
+    /// once the module instance is finalized, which WasmEdge does the first time one of its host
+    /// functions is called. The rejected global is dropped.
+    pub fn add_global(&mut self, name: impl AsRef<str>, global: Global) -> WasmEdgeResult<()> {
         let global_name: WasmEdgeString = name.as_ref().into();
         unsafe {
-            ffi::WasmEdge_ModuleInstanceAddGlobal(
+            check(ffi::WasmEdge_ModuleInstanceAddGlobal(
                 self.inner.0,
                 global_name.as_raw(),
                 global.inner.0,
-            );
+            ))?;
         }
+        // The module instance owns the global now.
         std::mem::forget(global);
+        Ok(())
     }
 }
 
@@ -598,7 +627,7 @@ impl WasiModule {
             None => vec![],
         };
         let mut p_args: Vec<_> = cstr_args.iter().map(|x| x.as_ptr()).collect();
-        let p_args_len = p_args.len();
+        let p_args_len = u32::try_from(p_args.len()).map_err(|_| WasmEdgeError::ImportObjCreate)?;
         p_args.push(std::ptr::null());
 
         // parse envs
@@ -610,7 +639,7 @@ impl WasiModule {
             None => vec![],
         };
         let mut p_envs: Vec<_> = cstr_envs.iter().map(|x| x.as_ptr()).collect();
-        let p_envs_len = p_envs.len();
+        let p_envs_len = u32::try_from(p_envs.len()).map_err(|_| WasmEdgeError::ImportObjCreate)?;
         p_envs.push(std::ptr::null());
 
         // parse preopens
@@ -622,7 +651,8 @@ impl WasiModule {
             None => vec![],
         };
         let mut p_preopens: Vec<_> = cstr_preopens.iter().map(|x| x.as_ptr()).collect();
-        let p_preopens_len = p_preopens.len();
+        let p_preopens_len =
+            u32::try_from(p_preopens.len()).map_err(|_| WasmEdgeError::ImportObjCreate)?;
         p_preopens.push(std::ptr::null());
 
         let ctx = unsafe {
@@ -630,11 +660,11 @@ impl WasiModule {
                 Some([stdin_fd, stdout_fd, stderr_fd]) => {
                     ffi::WasmEdge_ModuleInstanceCreateWASIWithFds(
                         p_args.as_ptr(),
-                        p_args_len as u32,
+                        p_args_len,
                         p_envs.as_ptr(),
-                        p_envs_len as u32,
+                        p_envs_len,
                         p_preopens.as_ptr(),
-                        p_preopens_len as u32,
+                        p_preopens_len,
                         stdin_fd,
                         stdout_fd,
                         stderr_fd,
@@ -642,11 +672,11 @@ impl WasiModule {
                 }
                 None => ffi::WasmEdge_ModuleInstanceCreateWASI(
                     p_args.as_ptr(),
-                    p_args_len as u32,
+                    p_args_len,
                     p_envs.as_ptr(),
-                    p_envs_len as u32,
+                    p_envs_len,
                     p_preopens.as_ptr(),
-                    p_preopens_len as u32,
+                    p_preopens_len,
                 ),
             }
         };
@@ -687,7 +717,7 @@ impl WasiModule {
             None => vec![],
         };
         let mut p_args: Vec<_> = cstr_args.iter().map(|x| x.as_ptr()).collect();
-        let p_args_len = p_args.len();
+        let p_args_len = u32::try_from(p_args.len()).expect("too many WASI args for the C API");
         p_args.push(std::ptr::null());
 
         // parse envs
@@ -699,7 +729,7 @@ impl WasiModule {
             None => vec![],
         };
         let mut p_envs: Vec<_> = cstr_envs.iter().map(|x| x.as_ptr()).collect();
-        let p_envs_len = p_envs.len();
+        let p_envs_len = u32::try_from(p_envs.len()).expect("too many WASI envs for the C API");
         p_envs.push(std::ptr::null());
 
         // parse preopens
@@ -711,18 +741,19 @@ impl WasiModule {
             None => vec![],
         };
         let mut p_preopens: Vec<_> = cstr_preopens.iter().map(|x| x.as_ptr()).collect();
-        let p_preopens_len = p_preopens.len();
+        let p_preopens_len =
+            u32::try_from(p_preopens.len()).expect("too many WASI preopens for the C API");
         p_preopens.push(std::ptr::null());
 
         unsafe {
             ffi::WasmEdge_ModuleInstanceInitWASI(
                 self.0.as_ptr() as *mut _,
                 p_args.as_ptr(),
-                p_args_len as u32,
+                p_args_len,
                 p_envs.as_ptr(),
-                p_envs_len as u32,
+                p_envs_len,
                 p_preopens.as_ptr(),
-                p_preopens_len as u32,
+                p_preopens_len,
             )
         };
     }
@@ -768,7 +799,7 @@ mod tests {
     use crate::{CallingFrame, Executor, GlobalType, ImportModule, Store, TableType, WasmValue};
 
     use wasmedge_types::{
-        error::{CoreError, CoreExecutionError},
+        error::{CoreCommonError, CoreError, CoreExecutionError},
         FuncType, MemoryType, Mutability, RefType, ValType,
     };
 
@@ -795,7 +826,7 @@ mod tests {
 
         let host_func = result.unwrap();
         // add the host function
-        import.add_func("func-add", host_func);
+        import.add_func("func-add", host_func).unwrap();
 
         // create a table
         let table_ty = TableType::new(RefType::FuncRef, 10, Some(20));
@@ -803,7 +834,7 @@ mod tests {
         assert!(result.is_ok());
         let host_table = result.unwrap();
         // add the table
-        import.add_table("table", host_table);
+        import.add_table("table", host_table).unwrap();
 
         // create a memory
         let result = MemoryType::new(1, Some(2), false);
@@ -813,7 +844,7 @@ mod tests {
         assert!(result.is_ok());
         let host_memory = result.unwrap();
         // add the memory
-        import.add_memory("memory", host_memory);
+        import.add_memory("memory", host_memory).unwrap();
 
         // create a global
         let global_ty = GlobalType::new(ValType::I32, Mutability::Const);
@@ -821,7 +852,59 @@ mod tests {
         assert!(result.is_ok());
         let host_global = result.unwrap();
         // add the global
-        import.add_global("global_i32", host_global);
+        import.add_global("global_i32", host_global).unwrap();
+    }
+
+    #[test]
+    fn test_import_module_rejects_additions_once_finalized(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut import = ImportModule::<()>::create("extern", Box::new(()))?;
+        let func_ty = FuncType::new(vec![ValType::I32; 2], vec![ValType::I32]);
+        let add = unsafe {
+            Function::create_sync_func(&func_ty, real_add, import.get_host_data_mut(), 0)?
+        };
+        import.add_func("add", add)?;
+
+        // Calling one of its host functions finalizes the module instance.
+        let mut executor = Executor::create(None, None)?;
+        let mut add_ref = import.get_func_mut("add")?;
+        let returns = executor.call_func(
+            &mut add_ref,
+            vec![WasmValue::from_i32(1), WasmValue::from_i32(2)],
+        )?;
+        assert_eq!(returns[0].to_i32(), 3);
+
+        let finalized = Box::new(WasmEdgeError::Core(CoreError::Common(
+            CoreCommonError::WrongVMWorkflow,
+        )));
+
+        let late_add = unsafe {
+            Function::create_sync_func(&func_ty, real_add, import.get_host_data_mut(), 0)?
+        };
+        assert_eq!(
+            import.add_func("late_add", late_add),
+            Err(finalized.clone())
+        );
+
+        let table = Table::create(TableType::new(RefType::FuncRef, 10, Some(20)))?;
+        assert_eq!(
+            import.add_table("late_table", table),
+            Err(finalized.clone())
+        );
+
+        let memory = Memory::create(&MemoryType::new(1, Some(2), false)?)?;
+        assert_eq!(
+            import.add_memory("late_memory", memory),
+            Err(finalized.clone())
+        );
+
+        let global = Global::create(
+            &GlobalType::new(ValType::I32, Mutability::Const),
+            WasmValue::from_i32(666),
+        )?;
+        assert_eq!(import.add_global("late_global", global), Err(finalized));
+
+        Ok(())
     }
 
     #[cfg(target_family = "unix")]
@@ -879,30 +962,30 @@ mod tests {
         };
         assert!(result.is_ok());
         let host_func = result.unwrap();
-        import.add_func("add", host_func);
+        import.add_func("add", host_func)?;
 
         // add table
-        let ty = TableType::new(RefType::FuncRef, 0, Some(u32::MAX));
+        let ty = TableType::new(RefType::FuncRef, 0, Some(u32::MAX.into()));
         let result = Table::create(ty);
         assert!(result.is_ok());
         let table = result.unwrap();
-        import.add_table("table", table);
+        import.add_table("table", table)?;
 
         // add memory
-        let result = MemoryType::new(0, Some(u32::MAX), false);
+        let result = MemoryType::new(0, Some(u32::MAX.into()), false);
         assert!(result.is_ok());
         let mem_ty = result.unwrap();
         let result = Memory::create(&mem_ty);
         assert!(result.is_ok());
         let memory = result.unwrap();
-        import.add_memory("mem", memory);
+        import.add_memory("mem", memory)?;
 
         // add global
         let ty = GlobalType::new(ValType::F32, Mutability::Const);
         let result = Global::create(&ty, WasmValue::from_f32(3.5));
         assert!(result.is_ok());
         let global = result.unwrap();
-        import.add_global("global", global);
+        import.add_global("global", global)?;
 
         // create an executor
         let mut executor = Executor::create(None, None)?;
@@ -948,7 +1031,7 @@ mod tests {
         let ty = result.unwrap();
         assert_eq!(ty.elem_ty(), RefType::FuncRef);
         assert_eq!(ty.minimum(), 0);
-        assert_eq!(ty.maximum(), Some(u32::MAX));
+        assert_eq!(ty.maximum(), Some(u32::MAX.into()));
 
         // get the exported memory named "mem"
         let result = instance.get_memory_ref("mem");
@@ -960,7 +1043,7 @@ mod tests {
         assert!(result.is_ok());
         let ty = result.unwrap();
         assert_eq!(ty.minimum(), 0);
-        assert_eq!(ty.maximum(), Some(u32::MAX));
+        assert_eq!(ty.maximum(), Some(u32::MAX.into()));
 
         // get the exported global named "global"
         let result = instance.get_global("global");
@@ -994,30 +1077,30 @@ mod tests {
         };
         assert!(result.is_ok());
         let host_func = result.unwrap();
-        import.add_func("add", host_func);
+        import.add_func("add", host_func)?;
 
         // add table
-        let ty = TableType::new(RefType::FuncRef, 0, Some(u32::MAX));
+        let ty = TableType::new(RefType::FuncRef, 0, Some(u32::MAX.into()));
         let result = Table::create(ty);
         assert!(result.is_ok());
         let table = result.unwrap();
-        import.add_table("table", table);
+        import.add_table("table", table)?;
 
         // add memory
-        let result = MemoryType::new(0, Some(u32::MAX), false);
+        let result = MemoryType::new(0, Some(u32::MAX.into()), false);
         assert!(result.is_ok());
         let mem_ty = result.unwrap();
         let result = Memory::create(&mem_ty);
         assert!(result.is_ok());
         let memory = result.unwrap();
-        import.add_memory("mem", memory);
+        import.add_memory("mem", memory)?;
 
         // add global
         let ty = GlobalType::new(ValType::F32, Mutability::Const);
         let result = Global::create(&ty, WasmValue::from_f32(3.5));
         assert!(result.is_ok());
         let global = result.unwrap();
-        import.add_global("global", global);
+        import.add_global("global", global)?;
 
         // create an executor
         let mut executor = Executor::create(None, None)?;

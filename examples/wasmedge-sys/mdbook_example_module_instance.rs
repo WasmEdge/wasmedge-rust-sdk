@@ -1,17 +1,13 @@
-#[cfg(all(not(feature = "static"), target_os = "linux"))]
-use wasmedge_sys::{Config, Executor, Loader, Store, Validator};
-#[cfg(all(not(feature = "static"), target_os = "linux"))]
+use wasmedge_sys::{AsInstance, Config, Executor, Loader, Store, Validator};
 use wasmedge_types::wat2wasm;
 
 #[cfg_attr(test, test)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    #[cfg(all(not(feature = "static"), target_os = "linux"))]
     executor_apis()?;
 
     Ok(())
 }
 
-#[cfg(all(not(feature = "static"), target_os = "linux"))]
 #[allow(clippy::assertions_on_result_states)]
 fn executor_apis() -> Result<(), Box<dyn std::error::Error>> {
     // create an Executor context

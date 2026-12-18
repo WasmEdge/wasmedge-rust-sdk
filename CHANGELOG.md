@@ -2,6 +2,65 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.18.2] - 2026-12-16
+
+### ⛰️  Features
+
+- *(async-wasi)* [**breaking**] Take only plain-old-data types in the Memory views
+- *(examples)* Bring Rust SDK examples into the repository ([#170](https://github.com/WasmEdge/wasmedge-rust-sdk/pull/170))
+- *(sys)* [**breaking**] Take only plain-old-data types in the typed memory views
+- *(sys)* [**breaking**] Take u64 table indices and sizes
+- *(sys)* [**breaking**] Take u64 memory offsets, lengths and page counts
+- *(sys)* [**breaking**] Return the result of ImportModule::add_*
+- *(sys)* Upgrade to WasmEdge 0.18.2
+- *(sys)* Build on docs.rs from pregenerated bindings ([#167](https://github.com/WasmEdge/wasmedge-rust-sdk/pull/167))
+- *(types)* Deprecate HostRegistration
+- *(types)* [**breaking**] Give memory and table types u64 limits and a 64-bit flag
+- *(types)* Deprecate RunMode::Jit
+- *(types)* [**breaking**] Map the error codes added up to WasmEdge 0.18.2
+- *(wasi)* Let Rust guests use separate standard streams ([#161](https://github.com/WasmEdge/wasmedge-rust-sdk/pull/161))
+- *(uncategorized)* Re-export Global, Memory and Table
+- *(uncategorized)* [**breaking**] Take the maximum memory pages as u64
+- *(uncategorized)* Deprecate the wasmedge_process API
+- *(uncategorized)* Limit the stack size of an execution
+
+### 🐛 Bug Fixes
+
+- *(async-wasi)* [**breaking**] Tie the get_iovec slices to the borrow of the memory
+- *(examples)* Port the wasmedge-sys examples to the current API
+- *(sys)* Take at most 1024 iovecs in the async WASI calls
+- *(sys)* Hand out disjoint buffers from the async WASI mut_iovec
+- *(sys)* [**breaking**] Borrow the memory mutably in Memory::mut_slice
+- *(sys)* Reject memory views that are not aligned for their type
+- *(sys)* Keep only the list items the C API wrote
+- *(sys)* Check the lengths passed to the C API
+- *(sys)* Check the full length of a memory view
+- *(types)* Word changed validation errors as the runtime does
+
+### 📚 Documentation
+
+- *(examples)* Run the WASI-NN guides on WasmEdge 0.18.2
+- *(uncategorized)* Name the items in CLAUDE.md instead of their lines
+- *(uncategorized)* Fix the rustdoc warnings
+- *(uncategorized)* Say that macOS links WasmEdge statically too
+- *(uncategorized)* Say the executor interprets WASM in the JIT run mode
+
+### 🧪 Testing
+
+- *(uncategorized)* Fix the clippy lints in the tests
+
+### ⚙️ Miscellaneous Tasks
+
+- *(sys)* Depend on libc and scoped-tls only on Linux
+- *(uncategorized)* Delete the modules that are never compiled
+- *(uncategorized)* Drop unused dependencies
+
+### Ci
+
+- *(uncategorized)* Fix the shellcheck findings in the workflows
+- *(uncategorized)* Drop the Windows job's wasmedge_process plug-in path
+- *(uncategorized)* Run the wasmedge-sys examples
+
 ## [0.17.1] - 2026-10-15
 
 ### ⛰️  Features

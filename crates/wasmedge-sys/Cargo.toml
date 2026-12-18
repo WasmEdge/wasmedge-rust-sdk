@@ -10,31 +10,24 @@ links = "wasmedge"
 name = "wasmedge-sys"
 readme = "README.md"
 repository = "https://github.com/WasmEdge/wasmedge-rust-sdk"
-version = "0.21.1"
+version = "0.22.0"
 
 [dependencies]
+bytemuck.workspace = true
 log = "0.4"
-libc = "0.2.94"
-paste = "1.0.5"
-scoped-tls = "1"
-thiserror = "1.0.30"
-wasmedge-macro.workspace = true
 wasmedge-types.workspace = true
 wat.workspace = true
-lazy_static = "1.4.0"
-parking_lot.workspace = true
-rand = "0.8.4"
-cfg-if.workspace = true
 
 
 [target.'cfg(target_os = "linux")'.dependencies]
 async-wasi = { workspace = true, optional = true }
 fiber-for-wasmedge = { version = "14.0.4", optional = true }
+libc = "0.2.94"
+scoped-tls = "1"
 setjmp = "0.1"
 
 [build-dependencies]
 bindgen = { version = "0.69", default-features = false, features = ["runtime"] }
-cmake = "0.1"
 reqwest = { version = "0.11", default-features = false, features = [
     "blocking",
     "rustls-tls",
@@ -47,7 +40,6 @@ phf = { version = "0.11", features = ["macros"] }
 
 
 [dev-dependencies]
-anyhow = "1"
 tokio = { version = "1", features = ["full"] }
 
 
@@ -65,4 +57,5 @@ standalone = []
 static = []
 wasi_crypto = []
 wasi_nn = []
+# Deprecated: WasmEdge 0.18 removed the wasmedge_process plug-in.
 wasmedge_process = []

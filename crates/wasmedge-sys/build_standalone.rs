@@ -135,6 +135,14 @@ fn get_remote_archive() -> Archive {
                      Enable it with: wasmedge-sys = {{ features = [\"static\"] }}. \
                      Available targets: {available:?}"
                 );
+            } else if os == "macos" && arch == "x86_64" {
+                panic!(
+                    "target '{target}' is not supported. WasmEdge publishes no macOS x86_64 packages \
+                     for {WASMEDGE_RELEASE_VERSION}; build WasmEdge from source and use it through \
+                     WASMEDGE_DIR without the `standalone` feature, or point \
+                     WASMEDGE_STANDALONE_ARCHIVE at a packaged build. \
+                     Available targets: {available:?}"
+                );
             } else {
                 panic!(
                     "target '{target}' is not supported with the current feature set. \

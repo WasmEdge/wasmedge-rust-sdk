@@ -1,15 +1,20 @@
 use crate::{
-    instance::function::SyncFn, AsInstance, CallingFrame, FuncType, Function, ImportModule,
-    Instance, Memory, WasmEdgeResult, WasmValue,
+    instance::{
+        function::SyncFn,
+        memory::{aligned, view_range},
+    },
+    AsInstance, CallingFrame, FuncType, Function, ImportModule, Instance, Memory, WasmEdgeResult,
+    WasmValue,
 };
 use async_wasi::snapshots::{
     common::{
         error::Errno,
         memory::WasmPtr,
-        types::{__wasi_ciovec_t, __wasi_size_t},
+        types::{__wasi_ciovec_t, __wasi_iovec_t, __wasi_size_t},
     },
     preview_1 as p, WasiCtx,
 };
+use bytemuck::{AnyBitPattern, NoUninit};
 use std::{
     future::Future,
     ops::{Deref, DerefMut},
@@ -56,8 +61,19 @@ impl<T: Send> AsyncImportObject<T> {
         Ok(AsyncImportObject(inner))
     }
 
-    pub fn add_async_func(&mut self, name: impl AsRef<str>, func: AsyncFunction) {
-        self.0.add_func(name, func.0);
+    /// Adds an async host function to this module instance under the given name.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`WrongVMWorkflow`](wasmedge_types::error::CoreCommonError::WrongVMWorkflow)
+    /// once the module instance is finalized, which WasmEdge does the first time one of its host
+    /// functions is called. The rejected function is dropped.
+    pub fn add_async_func(
+        &mut self,
+        name: impl AsRef<str>,
+        func: AsyncFunction,
+    ) -> WasmEdgeResult<()> {
+        self.0.add_func(name, func.0)
     }
 }
 impl<T: Send> AsRef<ImportModule<T>> for AsyncImportObject<T> {
@@ -131,7 +147,7 @@ impl AsyncWasiModule {
     ///
     /// # Arguments
     ///
-    /// * `wasi_ctx` - The [WasiCtx](async_wasi::snapshots::WasiCtx) instance.
+    /// * `wasi_ctx` - The [WasiCtx] instance.
     ///
     /// # Error
     ///
@@ -157,7 +173,7 @@ impl AsyncWasiModule {
                         )
                     }?;
 
-                    async_wasi_module.0.add_func(&name, func);
+                    async_wasi_module.0.add_func(&name, func)?;
                 }
                 WasiFunc::AsyncFn(name, (ty_args, ty_rets), real_async_fn) => {
                     let func_ty = FuncType::new(ty_args, ty_rets);
@@ -169,7 +185,7 @@ impl AsyncWasiModule {
                         0,
                     )?;
 
-                    async_wasi_module.0.add_async_func(&name, func);
+                    async_wasi_module.0.add_async_func(&name, func)?;
                 }
             }
         }
@@ -2345,38 +2361,70 @@ fn to_wasm_return(r: Result<(), Errno>) -> Vec<WasmValue> {
     vec![WasmValue::from_i32(code as i32)]
 }
 
+/// The most iovecs that WasmEdge's WASI takes in a call (`kIOVMax`): more are INVAL.
+const IOV_MAX: __wasi_size_t = 1024;
+
+/// Returns how many of the `iovecs`, from the first, have buffers that do not overlap one another.
+/// An empty buffer overlaps nothing.
+fn disjoint_prefix(iovecs: &[__wasi_iovec_t]) -> usize {
+    // The buffers kept so far map their starts to their ends. They do not overlap, so the one that
+    // starts last before a new buffer ends is the only one that the new buffer can overlap.
+    let mut kept = std::collections::BTreeMap::new();
+    for (i, iovec) in iovecs.iter().enumerate() {
+        let start = u64::from(iovec.buf);
+        let end = start + u64::from(iovec.buf_len);
+        if start == end {
+            continue;
+        }
+        let overlaps = kept
+            .range(..end)
+            .next_back()
+            .is_some_and(|(_, &prev_end)| prev_end > start);
+        if overlaps {
+            return i;
+        }
+        kept.insert(start, end);
+    }
+    iovecs.len()
+}
+
 impl async_wasi::snapshots::common::memory::Memory for Memory {
-    fn get_data<T: Sized>(&self, offset: WasmPtr<T>) -> Result<&T, Errno> {
+    fn get_data<T: AnyBitPattern>(&self, offset: WasmPtr<T>) -> Result<&T, Errno> {
+        let (offset, bytes) = view_range::<T>(offset.0, 1).ok_or(Errno::__WASI_ERRNO_FAULT)?;
         unsafe {
-            let r = std::mem::size_of::<T>();
             let ptr = self
-                .data_pointer(offset.0 as u32, r as u32)
+                .data_pointer(offset, bytes)
                 .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
-            Ok(ptr.cast::<T>().as_ref().unwrap())
+            let ptr = aligned::<T>(ptr).ok_or(Errno::__WASI_ERRNO_FAULT)?;
+            Ok(ptr.as_ref().unwrap())
         }
     }
 
-    fn get_slice<T: Sized>(&self, offset: WasmPtr<T>, len: usize) -> Result<&[T], Errno> {
+    fn get_slice<T: AnyBitPattern>(&self, offset: WasmPtr<T>, len: usize) -> Result<&[T], Errno> {
+        let (offset, bytes) = view_range::<T>(offset.0, len).ok_or(Errno::__WASI_ERRNO_FAULT)?;
         unsafe {
-            let r = std::mem::size_of::<T>() * len;
             let ptr = self
-                .data_pointer(offset.0 as u32, r as u32)
-                .map_err(|_| Errno::__WASI_ERRNO_FAULT)? as *const T;
+                .data_pointer(offset, bytes)
+                .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
+            let ptr = aligned::<T>(ptr).ok_or(Errno::__WASI_ERRNO_FAULT)?;
             Ok(std::slice::from_raw_parts(ptr, len))
         }
     }
 
-    fn get_iovec<'a>(
+    fn get_iovec(
         &self,
         iovec_ptr: WasmPtr<__wasi_ciovec_t>,
         iovec_len: __wasi_size_t,
-    ) -> Result<Vec<std::io::IoSlice<'a>>, Errno> {
+    ) -> Result<Vec<std::io::IoSlice<'_>>, Errno> {
+        if iovec_len > IOV_MAX {
+            return Err(Errno::__WASI_ERRNO_INVAL);
+        }
         unsafe {
             let iovec = self.get_slice(iovec_ptr, iovec_len as usize)?.to_vec();
             let mut result = Vec::with_capacity(iovec.len());
             for i in iovec {
                 let ptr = self
-                    .data_pointer(i.buf, i.buf_len)
+                    .data_pointer(i.buf.into(), i.buf_len.into())
                     .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
                 let s = std::io::IoSlice::new(std::slice::from_raw_parts(ptr, i.buf_len as usize));
                 result.push(s);
@@ -2385,23 +2433,32 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
         }
     }
 
-    fn mut_data<T: Sized>(&mut self, offset: WasmPtr<T>) -> Result<&mut T, Errno> {
+    fn mut_data<T: AnyBitPattern + NoUninit>(
+        &mut self,
+        offset: WasmPtr<T>,
+    ) -> Result<&mut T, Errno> {
+        let (offset, bytes) = view_range::<T>(offset.0, 1).ok_or(Errno::__WASI_ERRNO_FAULT)?;
         unsafe {
-            let r = std::mem::size_of::<T>();
             let ptr = self
-                .data_pointer_mut(offset.0 as u32, r as u32)
+                .data_pointer_mut(offset, bytes)
                 .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
-            Ok(ptr.cast::<T>().as_mut().unwrap())
+            let ptr = aligned::<T>(ptr).ok_or(Errno::__WASI_ERRNO_FAULT)?;
+            Ok(ptr.cast_mut().as_mut().unwrap())
         }
     }
 
-    fn mut_slice<T: Sized>(&mut self, offset: WasmPtr<T>, len: usize) -> Result<&mut [T], Errno> {
+    fn mut_slice<T: AnyBitPattern + NoUninit>(
+        &mut self,
+        offset: WasmPtr<T>,
+        len: usize,
+    ) -> Result<&mut [T], Errno> {
+        let (offset, bytes) = view_range::<T>(offset.0, len).ok_or(Errno::__WASI_ERRNO_FAULT)?;
         unsafe {
-            let r = std::mem::size_of::<T>() * len;
             let ptr = self
-                .data_pointer_mut(offset.0 as u32, r as u32)
-                .map_err(|_| Errno::__WASI_ERRNO_FAULT)? as *mut T;
-            Ok(std::slice::from_raw_parts_mut(ptr, len))
+                .data_pointer_mut(offset, bytes)
+                .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
+            let ptr = aligned::<T>(ptr).ok_or(Errno::__WASI_ERRNO_FAULT)?;
+            Ok(std::slice::from_raw_parts_mut(ptr.cast_mut(), len))
         }
     }
 
@@ -2410,27 +2467,32 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
         iovec_ptr: WasmPtr<async_wasi::snapshots::env::wasi_types::__wasi_iovec_t>,
         iovec_len: async_wasi::snapshots::env::wasi_types::__wasi_size_t,
     ) -> Result<Vec<std::io::IoSliceMut<'_>>, Errno> {
-        unsafe {
-            let iovec = self.get_slice(iovec_ptr, iovec_len as usize)?.to_vec();
-            let mut result = Vec::with_capacity(iovec.len());
-            for i in iovec {
-                let ptr = self
-                    .data_pointer_mut(i.buf, i.buf_len)
-                    .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
-                let s = std::io::IoSliceMut::new(std::slice::from_raw_parts_mut(
-                    ptr,
-                    i.buf_len as usize,
-                ));
-                result.push(s);
-            }
-            Ok(result)
+        if iovec_len > IOV_MAX {
+            return Err(Errno::__WASI_ERRNO_INVAL);
         }
+        let iovec = self.get_slice(iovec_ptr, iovec_len as usize)?.to_vec();
+        // Every buffer has to be inside the memory.
+        let mut bufs = Vec::with_capacity(iovec.len());
+        for i in &iovec {
+            let ptr = unsafe { self.data_pointer_mut(i.buf.into(), i.buf_len.into()) }
+                .map_err(|_| Errno::__WASI_ERRNO_FAULT)?;
+            bufs.push((ptr, i.buf_len as usize));
+        }
+        // Mutable slices must not overlap, so hand out the buffers up to the first one that
+        // overlaps an earlier one. A read into fewer buffers is a short read.
+        bufs.truncate(disjoint_prefix(&iovec));
+        Ok(bufs
+            .into_iter()
+            .map(|(ptr, len)| {
+                // SAFETY: the buffer is inside the memory, which `self` borrows mutably for as long
+                // as the slices live, and it overlaps none of the other buffers.
+                std::io::IoSliceMut::new(unsafe { std::slice::from_raw_parts_mut(ptr, len) })
+            })
+            .collect())
     }
 
-    fn write_data<T: Sized>(&mut self, offset: WasmPtr<T>, data: T) -> Result<(), Errno> {
-        let p = self.mut_data(offset)?;
-        *p = data;
-        Ok(())
+    fn write_data<T: NoUninit>(&mut self, offset: WasmPtr<T>, data: T) -> Result<(), Errno> {
+        Memory::write(self, offset.0, data).ok_or(Errno::__WASI_ERRNO_FAULT)
     }
 }
 
@@ -2438,6 +2500,140 @@ impl async_wasi::snapshots::common::memory::Memory for Memory {
 mod tests {
     use super::*;
     use crate::{r#async::fiber::AsyncState, Executor, Loader, Store, Validator};
+
+    #[test]
+    fn test_wasi_memory_views_check_the_full_range() {
+        // `Memory` has inherent methods of the same names, so call the WASI ones explicitly.
+        use async_wasi::snapshots::common::memory::Memory as WasiMemory;
+
+        let ty = wasmedge_types::MemoryType::new(1, None, false).unwrap();
+        let mut mem = Memory::create(&ty).unwrap();
+        let fault = Errno::__WASI_ERRNO_FAULT;
+
+        // A guest picks the length: these byte lengths wrap around to 8 bytes in u32, and in
+        // usize too for the second one, so only a check of the full length keeps the views
+        // inside the page.
+        for len in [(1usize << 29) + 1, (1usize << 61) + 1] {
+            let ptr = WasmPtr::<u64>::from(0);
+            let view = WasiMemory::get_slice(&mem, ptr, len);
+            assert_eq!(view.err(), Some(fault), "{len}");
+            let view = WasiMemory::mut_slice(&mut mem, ptr, len);
+            assert_eq!(view.err(), Some(fault), "{len}");
+        }
+        // Pointer arithmetic can move an offset past u32, which wraps around to the page start.
+        let far = WasmPtr::<u8>::from(1 << 32);
+        assert_eq!(WasiMemory::get_data(&mem, far).err(), Some(fault));
+        assert_eq!(WasiMemory::mut_data(&mut mem, far).err(), Some(fault));
+
+        let view = WasiMemory::get_slice(&mem, WasmPtr::<u64>::from(8), 2);
+        assert_eq!(view.map(<[u64]>::len), Ok(2));
+        assert!(WasiMemory::get_data(&mem, WasmPtr::<u8>::from(65535)).is_ok());
+        let view = WasiMemory::get_data(&mem, WasmPtr::<u8>::from(65536));
+        assert_eq!(view.err(), Some(fault));
+    }
+
+    #[test]
+    fn test_wasi_memory_views_need_an_aligned_pointer() {
+        // `Memory` has inherent methods of the same names, so call the WASI ones explicitly.
+        use async_wasi::snapshots::{
+            common::memory::Memory as WasiMemory, env::wasi_types::__wasi_iovec_t,
+        };
+
+        let ty = wasmedge_types::MemoryType::new(1, None, false).unwrap();
+        let mut mem = Memory::create(&ty).unwrap();
+        let fault = Errno::__WASI_ERRNO_FAULT;
+
+        // A guest picks the pointers, and a reference to a u64 or an iovec has to be aligned.
+        let ptr = WasmPtr::<u64>::from(4);
+        assert_eq!(WasiMemory::get_data(&mem, ptr).err(), Some(fault));
+        assert_eq!(WasiMemory::get_slice(&mem, ptr, 2).err(), Some(fault));
+        assert_eq!(WasiMemory::mut_data(&mut mem, ptr).err(), Some(fault));
+        assert_eq!(WasiMemory::mut_slice(&mut mem, ptr, 2).err(), Some(fault));
+        assert_eq!(WasiMemory::write_data(&mut mem, ptr, 1), Err(fault));
+        let iovec = WasmPtr::<__wasi_ciovec_t>::from(2);
+        assert_eq!(WasiMemory::get_iovec(&mem, iovec, 1).err(), Some(fault));
+        let iovec = WasmPtr::<__wasi_iovec_t>::from(2);
+        assert_eq!(WasiMemory::mut_iovec(&mut mem, iovec, 1).err(), Some(fault));
+
+        let ptr = WasmPtr::<u64>::from(8);
+        assert_eq!(WasiMemory::write_data(&mut mem, ptr, 1), Ok(()));
+        assert_eq!(WasiMemory::get_data(&mem, ptr), Ok(&1));
+    }
+
+    #[test]
+    fn test_wasi_mut_iovec_hands_out_disjoint_buffers() {
+        use async_wasi::snapshots::{
+            common::memory::Memory as WasiMemory, env::wasi_types::__wasi_iovec_t,
+        };
+
+        // Writes the iovecs, as (buf, buf_len), at the start of the memory.
+        fn put_iovecs(mem: &mut Memory, iovecs: &[(u32, u32)]) -> (WasmPtr<__wasi_iovec_t>, u32) {
+            for (i, &(buf, buf_len)) in iovecs.iter().enumerate() {
+                mem.write(i * 8, buf).unwrap();
+                mem.write(i * 8 + 4, buf_len).unwrap();
+            }
+            (WasmPtr::from(0), iovecs.len() as u32)
+        }
+
+        let ty = wasmedge_types::MemoryType::new(1, None, false).unwrap();
+        let mut mem = Memory::create(&ty).unwrap();
+        let base = unsafe { mem.data_pointer(0, 1) }.unwrap() as usize;
+        // Checks the buffers handed out, as (offset, length): the buffers up to the first one that
+        // overlaps an earlier one.
+        let mut check = |iovecs: &[(u32, u32)], expected: &[(usize, usize)]| {
+            let (ptr, len) = put_iovecs(&mut mem, iovecs);
+            let bufs = WasiMemory::mut_iovec(&mut mem, ptr, len).unwrap();
+            let got: Vec<_> = bufs
+                .iter()
+                .map(|buf| (buf.as_ptr() as usize - base, buf.len()))
+                .collect();
+            assert_eq!(got, expected, "{iovecs:?}");
+        };
+        // adjacent buffers do not overlap
+        check(&[(256, 8), (264, 8)], &[(256, 8), (264, 8)]);
+        // the third buffer overlaps the first
+        check(&[(256, 8), (272, 8), (260, 8)], &[(256, 8), (272, 8)]);
+        // the same buffer twice
+        check(&[(256, 8), (256, 8)], &[(256, 8)]);
+        // a buffer inside an earlier one
+        check(&[(256, 16), (300, 4), (260, 4)], &[(256, 16), (300, 4)]);
+        // empty buffers overlap nothing
+        check(
+            &[(256, 0), (256, 8), (260, 0)],
+            &[(256, 0), (256, 8), (260, 0)],
+        );
+
+        // A buffer outside the memory faults, even after an overlap.
+        let (ptr, len) = put_iovecs(&mut mem, &[(256, 8), (256, 8), (65536, 8)]);
+        let fault = Errno::__WASI_ERRNO_FAULT;
+        assert_eq!(WasiMemory::mut_iovec(&mut mem, ptr, len).err(), Some(fault));
+    }
+
+    #[test]
+    fn test_wasi_iovec_views_take_at_most_1024_iovecs() {
+        use async_wasi::snapshots::{
+            common::memory::Memory as WasiMemory,
+            env::wasi_types::{__wasi_ciovec_t, __wasi_iovec_t},
+        };
+
+        let ty = wasmedge_types::MemoryType::new(1, None, false).unwrap();
+        let mut mem = Memory::create(&ty).unwrap();
+        let inval = Errno::__WASI_ERRNO_INVAL;
+
+        // The memory is zeroed, so these iovecs are empty buffers at 0, inside the memory.
+        let iovs = WasmPtr::<__wasi_iovec_t>::from(0);
+        let bufs = WasiMemory::mut_iovec(&mut mem, iovs, 1024).map(|bufs| bufs.len());
+        assert_eq!(bufs, Ok(1024));
+        assert_eq!(
+            WasiMemory::mut_iovec(&mut mem, iovs, 1025).err(),
+            Some(inval)
+        );
+
+        let iovs = WasmPtr::<__wasi_ciovec_t>::from(0);
+        let bufs = WasiMemory::get_iovec(&mem, iovs, 1024).map(|bufs| bufs.len());
+        assert_eq!(bufs, Ok(1024));
+        assert_eq!(WasiMemory::get_iovec(&mem, iovs, 1025).err(), Some(inval));
+    }
 
     #[tokio::test]
     async fn test_async_wasi_module() -> Result<(), Box<dyn std::error::Error>> {

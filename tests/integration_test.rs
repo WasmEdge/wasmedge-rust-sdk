@@ -677,7 +677,7 @@ fn test_rust_wasm_recursive_functions() {
     }
 
     // Test fibonacci_iter (iterative version)
-    for (n, expected) in vec![(0, 0i64), (1, 1), (10, 55), (20, 6765)] {
+    for (n, expected) in [(0, 0i64), (1, 1), (10, 55), (20, 6765)] {
         let result = vm
             .run_func(Some("test"), "fibonacci_iter", params!(n))
             .expect("Failed to run fibonacci_iter");
@@ -813,9 +813,9 @@ fn test_rust_wasm_math_functions() {
 
     // Test abs_f64
     let result = vm
-        .run_func(Some("test"), "abs_f64", params!(-3.14f64))
+        .run_func(Some("test"), "abs_f64", params!(-2.5f64))
         .expect("Failed to run abs_f64");
-    assert!((result[0].to_f64() - 3.14f64).abs() < 0.0000001);
+    assert!((result[0].to_f64() - 2.5f64).abs() < 0.0000001);
 
     // Test is_prime
     let primes = vec![2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
