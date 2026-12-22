@@ -7,7 +7,7 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 
 /// Defines Config struct used to check/set the configuration options.
 ///
-/// [Config] manages the configuration options, which are used to initiate [Loader](crate::Loader), [Validator](crate::Validator), [Executor](crate::Executor), and [Compiler](crate::Compiler).
+/// [Config] manages the configuration options, which are used to initiate [Loader](crate::Loader), [Validator](crate::Validator), [Executor](crate::Executor), and `Compiler`.
 ///
 /// The configuration options are categorized into the following groups:
 ///
@@ -132,7 +132,7 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///     
 ///     - `interruptible` determines if AOT compiler generates interruptible binary or not.
 ///     
-///     The configuration options above are only effective to [Compiler](crate::Compiler).
+///     The configuration options above are only effective to `Compiler`.
 ///
 /// - **Runtime Statistics**
 ///     - `instr_counting` determines if measuring the count of instructions when running a compiled or pure WASM.
