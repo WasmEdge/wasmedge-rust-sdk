@@ -89,6 +89,8 @@ pub(crate) unsafe fn init_signal_listen() {
 #[derive(Debug)]
 pub struct Executor {
     pub(crate) inner: InnerExecutor,
+    /// The runtime keeps a pointer to the statistics.
+    _stat: Option<Statistics>,
     /// The stack size limit of the config, which sizes the stack of an async call.
     #[cfg(all(feature = "async", target_os = "linux"))]
     max_stack_size: u64,
@@ -117,6 +119,7 @@ impl Executor {
             .map(|cfg| cfg.inner.0)
             .unwrap_or(std::ptr::null_mut());
         let stat_ctx = stat
+            .as_ref()
             .map(|stat| stat.inner.0)
             .unwrap_or(std::ptr::null_mut());
 
@@ -141,6 +144,7 @@ impl Executor {
 
             Ok(Executor {
                 inner: InnerExecutor(ctx),
+                _stat: stat,
                 #[cfg(all(feature = "async", target_os = "linux"))]
                 max_stack_size: config.map_or(0, Config::get_max_stack_size),
             })
