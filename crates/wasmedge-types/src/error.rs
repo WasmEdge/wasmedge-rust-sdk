@@ -1,4 +1,8 @@
 //! Defines WasmEdge error types.
+//!
+//! The deprecated names, such as [CoreCommonError::UserDefError], are constants and not variants, so
+//! write them with the enum. `use CoreCommonError::*` does not import them, and `UserDefError` alone
+//! in a pattern is then a new variable that matches every error.
 
 use crate::ExternalInstanceType;
 use thiserror::Error;
@@ -331,7 +335,7 @@ pub enum CoreCommonError {
     #[error("execution interrupted")]
     Interrupted,
     #[error("user defined error code")]
-    UserDefError,
+    UserDefinedError,
     #[error("wasm module hasn't passed validation yet")]
     NotValidated,
     #[error("set null value into non-nullable value type")]
@@ -339,13 +343,21 @@ pub enum CoreCommonError {
     #[error("set value into const")]
     SetValueToConst,
     #[error("set value type mismatch")]
-    SetValueErrorType,
+    SetValueTypeMismatch,
     #[error("invalid AOT/JIT configure")]
     InvalidAOTConfigure,
     #[error("Not implemented instructions in AOT/JIT")]
     AOTNotImpl,
     #[error("Lazy JIT compilation failure")]
     LazyCompilationError,
+}
+
+#[allow(non_upper_case_globals)]
+impl CoreCommonError {
+    #[deprecated(since = "0.8.0", note = "renamed to `UserDefinedError`")]
+    pub const UserDefError: Self = Self::UserDefinedError;
+    #[deprecated(since = "0.8.0", note = "renamed to `SetValueTypeMismatch`")]
+    pub const SetValueErrorType: Self = Self::SetValueTypeMismatch;
 }
 
 /// The error type for the load phase from WasmEdge Core.
@@ -380,9 +392,9 @@ pub enum CoreLoadError {
     #[error("malformed export kind")]
     MalformedExportKind,
     #[error("zero byte expected")]
-    ExpectedZeroByte,
+    ZeroByteExpected,
     #[error("malformed mutability")]
-    InvalidMut,
+    MalformedMutability,
     #[error("too many locals")]
     TooManyLocals,
     #[error("malformed value type")]
@@ -400,7 +412,7 @@ pub enum CoreLoadError {
     #[error("illegal opcode")]
     IllegalOpCode,
     #[error("END opcode expected")]
-    ENDCodeExpected,
+    EndOpCodeExpected,
     #[error("invalid wasm grammar")]
     IllegalGrammar,
     #[error("shared memory must have maximum")]
@@ -419,6 +431,16 @@ pub enum CoreLoadError {
     MalformedCastFlags,
 }
 
+#[allow(non_upper_case_globals)]
+impl CoreLoadError {
+    #[deprecated(since = "0.8.0", note = "renamed to `ZeroByteExpected`")]
+    pub const ExpectedZeroByte: Self = Self::ZeroByteExpected;
+    #[deprecated(since = "0.8.0", note = "renamed to `MalformedMutability`")]
+    pub const InvalidMut: Self = Self::MalformedMutability;
+    #[deprecated(since = "0.8.0", note = "renamed to `EndOpCodeExpected`")]
+    pub const ENDCodeExpected: Self = Self::EndOpCodeExpected;
+}
+
 /// The error type for the validation phase from WasmEdge Core.
 #[derive(Error, Clone, Debug, PartialEq, Eq)]
 pub enum CoreValidationError {
@@ -427,7 +449,7 @@ pub enum CoreValidationError {
     #[error("alignment must not be larger than natural")]
     AlignmentTooLarge,
     #[error("type mismatch")]
-    TypeCheckFailed,
+    TypeMismatch,
     #[error("unknown label")]
     InvalidLabelIdx,
     #[error("unknown local")]
@@ -435,7 +457,7 @@ pub enum CoreValidationError {
     #[error("unknown field")]
     InvalidFieldIdx,
     #[error("unknown type")]
-    InvalidFuncTypeIdx,
+    InvalidTypeIdx,
     #[error("unknown function")]
     InvalidFuncIdx,
     #[error("unknown table")]
@@ -455,7 +477,7 @@ pub enum CoreValidationError {
     #[error("constant expression required")]
     ConstExprRequired,
     #[error("duplicate export name")]
-    DupExportName,
+    DuplicateExportName,
     #[error("immutable global")]
     ImmutableGlobal,
     #[error("immutable field")]
@@ -508,6 +530,16 @@ pub enum CoreValidationError {
     InvalidTableSize64,
     #[error("offset out of range")]
     InvalidOffset,
+}
+
+#[allow(non_upper_case_globals)]
+impl CoreValidationError {
+    #[deprecated(since = "0.8.0", note = "renamed to `TypeMismatch`")]
+    pub const TypeCheckFailed: Self = Self::TypeMismatch;
+    #[deprecated(since = "0.8.0", note = "renamed to `InvalidTypeIdx`")]
+    pub const InvalidFuncTypeIdx: Self = Self::InvalidTypeIdx;
+    #[deprecated(since = "0.8.0", note = "renamed to `DuplicateExportName`")]
+    pub const DupExportName: Self = Self::DuplicateExportName;
 }
 
 /// The error type for the instantiation phase from WasmEdge Core.
@@ -563,7 +595,7 @@ pub enum CoreExecutionError {
     #[error("unaligned atomic")]
     UnalignedAtomicAccess,
     #[error("expected shared memory")]
-    ExpectSharedMemory,
+    SharedMemoryExpected,
     #[error("null reference")]
     CastNullToNonNull,
     #[error("null function reference")]
@@ -588,47 +620,53 @@ pub enum CoreExecutionError {
     AllocationFailed,
 }
 
+#[allow(non_upper_case_globals)]
+impl CoreExecutionError {
+    #[deprecated(since = "0.8.0", note = "renamed to `SharedMemoryExpected`")]
+    pub const ExpectSharedMemory: Self = Self::SharedMemoryExpected;
+}
+
 /// The error type for the component model phase from WasmEdge Core.
 #[derive(Error, Clone, Debug, PartialEq, Eq)]
 pub enum CoreComponentError {
     #[error("malformed sort")]
-    MalformedSort,
+    ComponentMalformedSort,
     #[error("malformed alias target")]
-    MalformedAliasTarget,
+    ComponentMalformedAliasTarget,
     #[error("malformed core instance")]
-    MalformedCoreInstance,
+    ComponentMalformedCoreInstance,
     #[error("malformed instance")]
-    MalformedInstance,
+    ComponentMalformedInstance,
     #[error("malformed defined type")]
-    MalformedDefType,
+    ComponentMalformedDefinedType,
     #[error("malformed module type")]
     MalformedModuleType,
     #[error("malformed record type")]
     MalformedRecordType,
     #[error("malformed variant type")]
-    MalformedVariantType,
+    ComponentMalformedVariantType,
     #[error("malformed tuple type")]
     MalformedTupleType,
     #[error("malformed flags type")]
     MalformedFlagsType,
     #[error("malformed canonical")]
-    MalformedCanonical,
+    ComponentMalformedCanonical,
     #[error("unknown canonical option")]
-    UnknownCanonicalOption,
+    ComponentUnknownCanonOption,
     #[error("malformed name")]
-    MalformedName,
+    ComponentMalformedName,
     #[error("component model (loader) not implemented")]
     ComponentNotImplLoader,
     #[error("component nesting level exceeded")]
     ComponentNestLevelExceeded,
     #[error("non-zero reserved byte")]
-    NonZeroReservedByte,
+    ComponentNonZeroReservedByte,
     #[error("duplicate 'implements' option in name")]
-    ComponentImplementsDuplicate,
+    ComponentDuplicateImplements,
     #[error("duplicate 'versionsuffix' option in name")]
-    ComponentVersionSuffixDuplicate,
+    ComponentDuplicateVersionSuffix,
     #[error("duplicate 'external-id' option in name")]
-    ComponentExternalIdDuplicate,
+    ComponentDuplicateExternalId,
 }
 
 /// The error type for the host function definition.
@@ -638,4 +676,61 @@ pub enum HostFuncError {
     User(u32),
     #[error("Runtime error: {0}")]
     Runtime(u32),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[allow(deprecated)]
+    fn test_renamed_errors_keep_their_old_names() {
+        assert_eq!(
+            CoreCommonError::SetValueErrorType,
+            CoreCommonError::SetValueTypeMismatch
+        );
+        assert_eq!(
+            CoreCommonError::UserDefError,
+            CoreCommonError::UserDefinedError
+        );
+        assert_eq!(
+            CoreLoadError::ExpectedZeroByte,
+            CoreLoadError::ZeroByteExpected
+        );
+        assert_eq!(
+            CoreLoadError::InvalidMut,
+            CoreLoadError::MalformedMutability
+        );
+        assert_eq!(
+            CoreLoadError::ENDCodeExpected,
+            CoreLoadError::EndOpCodeExpected
+        );
+        assert_eq!(
+            CoreValidationError::TypeCheckFailed,
+            CoreValidationError::TypeMismatch
+        );
+        assert_eq!(
+            CoreValidationError::InvalidFuncTypeIdx,
+            CoreValidationError::InvalidTypeIdx
+        );
+        assert_eq!(
+            CoreValidationError::DupExportName,
+            CoreValidationError::DuplicateExportName
+        );
+        assert_eq!(
+            CoreExecutionError::ExpectSharedMemory,
+            CoreExecutionError::SharedMemoryExpected
+        );
+
+        // an old name, written with its enum, still works as a pattern, by value and by reference
+        let err = WasmEdgeError::Core(CoreError::Common(CoreCommonError::UserDefinedError));
+        assert!(matches!(
+            &err,
+            WasmEdgeError::Core(CoreError::Common(CoreCommonError::UserDefError))
+        ));
+        assert!(matches!(
+            err,
+            WasmEdgeError::Core(CoreError::Common(CoreCommonError::UserDefError))
+        ));
+    }
 }
