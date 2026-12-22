@@ -7,7 +7,10 @@ use async_wasi::{
             memory::{Memory, WasmPtr},
             net::{async_tokio::AsyncWasiSocket, WasiSocketState},
             types::*,
-            vfs::virtual_sys::DiskFileSys,
+            vfs::{
+                impls::{MemoryDir, MemoryFile},
+                virtual_sys::{DiskFileSys, WasiVirtualSys},
+            },
         },
         preview_1::{async_poll::poll_oneoff, async_socket::*, *},
     },
@@ -110,6 +113,14 @@ impl Drop for HostDir {
 }
 
 const DIR: i32 = 3;
+
+/// Mounts an empty directory in memory at `/`, as descriptor 3.
+fn mount_memory(ctx: &mut WasiCtx) {
+    ctx.mount_file_sys(
+        "/",
+        Box::new(WasiVirtualSys::<MemoryDir, MemoryFile>::new()),
+    );
+}
 
 #[test]
 fn path_rename_checks_the_descriptors() {
@@ -339,6 +350,41 @@ fn sock_getaddrinfo_checks_the_length_of_the_buffer() {
         };
         assert_eq!(mem.get_data::<[u8; 8]>(buf.into()), Ok(&written), "{len}");
     }
+}
+
+/// Removes a subdirectory, but not the directory of the descriptor.
+fn remove_directories(ctx: &mut WasiCtx) {
+    let mut mem = GuestMemory::new();
+    mem.write_data(0.into(), *b"a/..").unwrap();
+    let mut rmdir = |path: usize, len| path_remove_directory(ctx, &mem, DIR, path.into(), len);
+    for (path, len) in [(2, 1), (0, 0)] {
+        assert_eq!(
+            rmdir(path, len),
+            Err(Errno::__WASI_ERRNO_INVAL),
+            "{path} {len}"
+        );
+    }
+
+    path_create_directory(ctx, &mem, DIR, 0.into(), 1).unwrap();
+    let mut rmdir = |path: usize, len| path_remove_directory(ctx, &mem, DIR, path.into(), len);
+    assert_eq!(rmdir(0, 4), Err(Errno::__WASI_ERRNO_INVAL));
+    assert_eq!(rmdir(0, 1), Ok(()));
+    assert_eq!(rmdir(0, 1), Err(Errno::__WASI_ERRNO_NOENT));
+}
+
+#[test]
+fn path_remove_directory_on_disk() {
+    let mut ctx = WasiCtx::new();
+    let dir = HostDir::mount(&mut ctx, "rmdir");
+    remove_directories(&mut ctx);
+    assert!(dir.0.is_dir());
+}
+
+#[test]
+fn path_remove_directory_in_memory() {
+    let mut ctx = WasiCtx::new();
+    mount_memory(&mut ctx);
+    remove_directories(&mut ctx);
 }
 
 /// A `__wasi_subscription_t` for a relative time in nanoseconds.
