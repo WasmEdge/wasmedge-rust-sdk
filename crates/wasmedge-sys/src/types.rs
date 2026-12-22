@@ -378,9 +378,18 @@ impl WasmValue {
 
     /// Returns the reference to an external object.
     ///
-    /// If the [WasmValue] is a `NullRef` or not an external reference, then `None` is returned.
+    /// If the [WasmValue] is a `NullRef` or not an external reference, then `None` is returned. This includes the
+    /// objects of the guest, which `extern.convert_any` turns into external references.
     pub fn extern_ref<T>(&self) -> Option<&T> {
         unsafe {
+            // The C API looks at the declared type only. The payload starts with the type that the
+            // object had before any conversion.
+            let own_ty = std::ptr::addr_of!(self.ctx.Value)
+                .cast::<ffi::WasmEdge_ValType>()
+                .read();
+            if !ffi::WasmEdge_ValTypeIsExternRef(own_ty) {
+                return None;
+            }
             ffi::WasmEdge_ValueGetExternRef(self.ctx)
                 .cast::<T>()
                 .as_ref()
@@ -561,6 +570,46 @@ mod tests {
             // only the first value is a reference
             assert_eq!(val.is_null_ref(), val.ty() == ValType::ExternRef, "{val:?}");
         }
+    }
+
+    #[test]
+    fn test_types_value_converted_references() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::{AsInstance, Executor, Loader, Store, Validator};
+
+        let wasm = wasmedge_types::wat2wasm(
+            br#"(module
+                (type $struct (struct (field i64)))
+                (type $array (array i64))
+                (func (export "i31") (result externref)
+                  (extern.convert_any (ref.i31 (i32.const 8))))
+                (func (export "struct") (result externref)
+                  (extern.convert_any (struct.new $struct (i64.const 8))))
+                (func (export "array") (result externref)
+                  (extern.convert_any (array.new $array (i64.const 8) (i32.const 1))))
+                (func (export "host") (param externref) (result externref)
+                  (extern.convert_any (any.convert_extern (local.get 0)))))"#,
+        )?;
+        let module = Loader::create(None)?.from_bytes(wasm)?;
+        Validator::create(None)?.validate(&module)?;
+        let mut executor = Executor::create(None, None)?;
+        let mut store = Store::create()?;
+        let mut instance = executor.register_active_module(&mut store, &module)?;
+
+        // objects of the guest
+        for name in ["i31", "struct", "array"] {
+            let mut func = instance.get_func_mut(name)?;
+            let returns = executor.call_func(&mut func, [])?;
+            assert_eq!(returns[0].ty(), ValType::ExternRef, "{name}");
+            assert!(!returns[0].is_null_ref(), "{name}");
+            assert!(returns[0].extern_ref::<u64>().is_none(), "{name}");
+        }
+        // an object of the host that was at the guest
+        let mut object = 7_u64;
+        let value = WasmValue::from_extern_ref(&mut object);
+        let mut func = instance.get_func_mut("host")?;
+        let returns = executor.call_func(&mut func, [value])?;
+        assert_eq!(returns[0].extern_ref(), Some(&7_u64));
+        Ok(())
     }
 
     #[test]
