@@ -155,12 +155,6 @@ impl Subscription {
                                     err: Some(Errno::__WASI_ERRNO_INVAL),
                                 }))
                             }
-                        } else if clock.timeout == 0 {
-                            Ok(Subscription::RealClock(SubscriptionClock {
-                                timeout: None,
-                                userdata,
-                                err: None,
-                            }))
                         } else {
                             let duration = Duration::from_nanos(clock.timeout + clock.precision);
 
