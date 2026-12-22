@@ -567,7 +567,7 @@ impl WasiModule {
     ///
     /// * `envs` - The environment variables in the format `ENV_VAR_NAME=VALUE`.
     ///
-    /// * `preopens` - The directories to pre-open. The required format is `GUEST_PATH:HOST_PATH`.
+    /// * `preopens` - The directories to pre-open. The required format is `GUEST_PATH:HOST_PATH[:readonly]`, or `GUEST_PATH::HOST_PATH[::readonly]` if a path contains `:`, as a Windows drive path does. WasmEdge skips a directory that it cannot open or whose mode is not `readonly`, and only logs an error.
     ///
     /// # Error
     ///
@@ -701,7 +701,7 @@ impl WasiModule {
     ///
     /// * `envs` - The environment variables in the format `ENV_VAR_NAME=VALUE`.
     ///
-    /// * `preopens` - The directories to pre-open. The required format is `GUEST_PATH:HOST_PATH`.
+    /// * `preopens` - The directories to pre-open. The required format is `GUEST_PATH:HOST_PATH[:readonly]`, or `GUEST_PATH::HOST_PATH[::readonly]` if a path contains `:`, as a Windows drive path does. WasmEdge skips a directory that it cannot open or whose mode is not `readonly`, and only logs an error.
     pub fn init_wasi(
         &mut self,
         args: Option<Vec<&str>>,
