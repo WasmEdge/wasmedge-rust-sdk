@@ -729,6 +729,10 @@ impl WasiModule {
 
     /// Initializes the WASI host module with the given parameters.
     ///
+    /// This replaces the arguments and the environment variables of an earlier call, but not its pre-opened directories:
+    /// the guest can still use them, and a new directory that would get the descriptor of one of them is ignored.
+    /// Create a new [WasiModule] for another guest.
+    ///
     /// # Arguments
     ///
     /// * `args` - The commandline arguments. The first argument is the program name.
