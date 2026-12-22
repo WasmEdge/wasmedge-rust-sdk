@@ -40,6 +40,38 @@ impl Memory {
         }
     }
 
+    /// Creates a new [Memory] that never holds more than the given number of pages.
+    ///
+    /// The memory grows up to the limit or the maximum size of the type, whichever is smaller. If the
+    /// minimum size of the type is larger than the limit, the memory gets the limit as its size.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty` - The type of the new [Memory] instance.
+    ///
+    /// * `limit` - The maximum number of pages.
+    ///
+    /// # Errors
+    ///
+    /// * If fail to create the memory instance, then [WasmEdgeError::Mem(MemError::Create)](wasmedge_types::error::MemError) is returned.
+    ///
+    pub fn create_with_page_limit(
+        ty: &wasmedge_types::MemoryType,
+        limit: u64,
+    ) -> WasmEdgeResult<Self> {
+        let ty: MemType = ty.into();
+        let ctx = unsafe {
+            ffi::WasmEdge_MemoryInstanceCreateWithPageLimit(ty.inner.0 as *const _, limit)
+        };
+
+        match ctx.is_null() {
+            true => Err(Box::new(WasmEdgeError::Mem(MemError::Create))),
+            false => Ok(Memory {
+                inner: InnerMemory(ctx),
+            }),
+        }
+    }
+
     /// Returns the type of the [Memory].
     ///
     /// # Errors
@@ -540,6 +572,33 @@ mod tests {
             ty,
             wasmedge_types::MemoryType::new_64bit(1, Some(max), false).unwrap()
         );
+    }
+
+    #[test]
+    fn test_memory_create_with_page_limit() {
+        let ty = wasmedge_types::MemoryType::new(1, Some(10), false).unwrap();
+        let mut mem = Memory::create_with_page_limit(&ty, 2).unwrap();
+        assert_eq!(mem.size(), 1);
+        mem.grow(1).unwrap();
+        assert_eq!(
+            mem.grow(1).unwrap_err(),
+            Box::new(WasmEdgeError::Core(CoreError::Execution(
+                CoreExecutionError::MemoryOutOfBounds
+            )))
+        );
+        assert_eq!(mem.size(), 2);
+
+        // a minimum larger than the limit is cut to the limit
+        let ty = wasmedge_types::MemoryType::new(5, Some(10), false).unwrap();
+        let mem = Memory::create_with_page_limit(&ty, 2).unwrap();
+        assert_eq!(mem.size(), 2);
+
+        // a larger limit does not lift the maximum of the type
+        let ty = wasmedge_types::MemoryType::new(1, Some(2), false).unwrap();
+        let mut mem = Memory::create_with_page_limit(&ty, 5).unwrap();
+        mem.grow(1).unwrap();
+        mem.grow(1).unwrap_err();
+        assert_eq!(mem.size(), 2);
     }
 
     #[test]

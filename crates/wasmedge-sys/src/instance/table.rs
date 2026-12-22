@@ -47,6 +47,36 @@ impl Table {
         }
     }
 
+    /// Creates a new [Table] that never holds more than the given number of elements.
+    ///
+    /// The table grows up to the limit or the maximum size of the type, whichever is smaller. If the
+    /// minimum size of the type is larger than the limit, the table gets the limit as its size.
+    ///
+    /// # Arguments
+    ///
+    /// - `ty` specifies the type of the new [Table].
+    ///
+    /// - `limit` specifies the maximum number of elements.
+    ///
+    /// # Error
+    ///
+    /// * If fail to create the table instance, then [WasmEdgeError::Table(TableError::Create)](wasmedge_types::error::TableError) is returned.
+    pub fn create_with_size_limit(
+        ty: wasmedge_types::TableType,
+        limit: u64,
+    ) -> WasmEdgeResult<Self> {
+        let ty: TableType = ty.into();
+        let ctx = unsafe { ffi::WasmEdge_TableInstanceCreateWithSizeLimit(ty.inner.0, limit) };
+
+        if ctx.is_null() {
+            Err(Box::new(WasmEdgeError::Table(TableError::Create)))
+        } else {
+            Ok(Table {
+                inner: InnerTable(ctx),
+            })
+        }
+    }
+
     /// Returns the [TableType](wasmedge_types::TableType) of the [Table].
     ///
     /// # Error
@@ -115,7 +145,8 @@ impl Table {
 
     /// Increases the capacity of the [Table].
     ///
-    /// After growing, the new capacity must be in the range defined by `limit` when the table is created.
+    /// The new capacity must not exceed the maximum size of the type, nor the limit given to
+    /// [create_with_size_limit](Self::create_with_size_limit).
     ///
     /// # Argument
     ///
@@ -326,6 +357,33 @@ mod tests {
         assert!(result.is_ok());
         // check capacity
         assert_eq!(table.capacity(), 15);
+    }
+
+    #[test]
+    fn test_table_create_with_size_limit() {
+        let ty = wasmedge_types::TableType::new(RefType::FuncRef, 1, Some(10));
+        let mut table = Table::create_with_size_limit(ty, 2).unwrap();
+        assert_eq!(table.capacity(), 1);
+        table.grow(1).unwrap();
+        assert_eq!(
+            table.grow(1).unwrap_err(),
+            Box::new(WasmEdgeError::Core(CoreError::Execution(
+                CoreExecutionError::TableOutOfBounds
+            )))
+        );
+        assert_eq!(table.capacity(), 2);
+
+        // a minimum larger than the limit is cut to the limit
+        let ty = wasmedge_types::TableType::new(RefType::FuncRef, 5, Some(10));
+        let table = Table::create_with_size_limit(ty, 2).unwrap();
+        assert_eq!(table.capacity(), 2);
+
+        // a larger limit does not lift the maximum of the type
+        let ty = wasmedge_types::TableType::new(RefType::FuncRef, 1, Some(2));
+        let mut table = Table::create_with_size_limit(ty, 5).unwrap();
+        table.grow(1).unwrap();
+        table.grow(1).unwrap_err();
+        assert_eq!(table.capacity(), 2);
     }
 
     #[test]
