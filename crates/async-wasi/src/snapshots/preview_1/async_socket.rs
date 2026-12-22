@@ -804,6 +804,10 @@ pub mod addrinfo {
             let sa_data_ptr: WasmPtr<u8> = (wasi_addr.sa_data as usize).into();
             let sa_data_len = wasi_addr.sa_data_len;
             let sa_data = mem.mut_slice(sa_data_ptr, sa_data_len as usize)?;
+            // the port and the address
+            if sa_data.len() < 6 {
+                return Err(Errno::__WASI_ERRNO_INVAL);
+            }
             let port_buf = ipv4.port().to_be_bytes();
             sa_data[0] = port_buf[0];
             sa_data[1] = port_buf[1];

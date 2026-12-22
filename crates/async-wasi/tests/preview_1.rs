@@ -13,7 +13,7 @@ use async_wasi::{
     },
     WasiCtx,
 };
-use bytemuck::{AnyBitPattern, NoUninit};
+use bytemuck::{AnyBitPattern, NoUninit, Zeroable};
 use std::{
     io::{ErrorKind, IoSlice, IoSliceMut},
     net::{SocketAddr, TcpListener, TcpStream, UdpSocket},
@@ -293,6 +293,52 @@ async fn accept_waits_for_the_receive_timeout() {
     };
     let (accepted, _client) = tokio::join!(listener.accept(), connect);
     accepted.unwrap();
+}
+
+#[test]
+fn sock_getaddrinfo_checks_the_length_of_the_buffer() {
+    let mut ctx = WasiCtx::new();
+    let mut mem = GuestMemory::new();
+    // the list of the guest leads from the result over the entry and the address to the buffer
+    let (res, info, address, buf, node, count) = (0, 8, 40, 64, 80, 96);
+    mem.write_data(res.into(), info as u32).unwrap();
+    mem.write_data(node.into(), *b"127.0.0.1\0").unwrap();
+    for (len, expected) in [
+        (0, Err(Errno::__WASI_ERRNO_INVAL)),
+        (5, Err(Errno::__WASI_ERRNO_INVAL)),
+        (6, Ok(())),
+        (8, Ok(())),
+    ] {
+        let mut entry = addrinfo::WasiAddrinfo::zeroed();
+        entry.ai_addr = address as u32;
+        mem.write_data(info.into(), entry).unwrap();
+        let mut sockaddr = addrinfo::WasiSockaddr::zeroed();
+        sockaddr.sa_data = buf as u32;
+        sockaddr.sa_data_len = len;
+        mem.write_data(address.into(), sockaddr).unwrap();
+        mem.write_data(buf.into(), [9_u8; 8]).unwrap();
+
+        let result = addrinfo::sock_getaddrinfo(
+            &mut ctx,
+            &mut mem,
+            node.into(),
+            10,
+            0.into(),
+            0,
+            0.into(),
+            res.into(),
+            1,
+            count.into(),
+        );
+        assert_eq!(result, expected, "{len}");
+        // the port, then the address
+        let written = if result.is_ok() {
+            [0, 0, 127, 0, 0, 1, 9, 9]
+        } else {
+            [9; 8]
+        };
+        assert_eq!(mem.get_data::<[u8; 8]>(buf.into()), Ok(&written), "{len}");
+    }
 }
 
 /// A `__wasi_subscription_t` for a relative time in nanoseconds.
