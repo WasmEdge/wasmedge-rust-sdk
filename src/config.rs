@@ -762,6 +762,10 @@ impl CommonConfigOptions {
 
     /// Enables or disables the Annotations option.
     ///
+    /// The AOT compiler does not support this proposal: compiling fails with
+    /// [InvalidAOTConfigure](wasmedge_types::error::CoreCommonError::InvalidAOTConfigure) while
+    /// the option is on.
+    ///
     /// # Argument
     ///
     /// - `enable` specifies if the option turns on or not.

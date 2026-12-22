@@ -140,7 +140,7 @@ mod tests {
         thread,
     };
     use wasmedge_types::{
-        error::{CoreError, CoreLoadError},
+        error::{CoreCommonError, CoreError, CoreLoadError},
         wat2wasm, CompilerOptimizationLevel, CompilerOutputFormat, RunMode,
     };
 
@@ -490,6 +490,23 @@ mod tests {
         // remove the wasm file by the compiler
         assert!(std::fs::remove_file(&out_path).is_ok());
 
+        Ok(())
+    }
+
+    #[test]
+    fn test_compiler_rejects_annotations() -> Result<(), Box<dyn std::error::Error>> {
+        let mut config = Config::create()?;
+        config.annotations(true);
+        let compiler = Compiler::create(Some(&config))?;
+        let out_path = std::env::temp_dir().join("test_compiler_rejects_annotations.wasm");
+        assert_eq!(
+            compiler
+                .compile_from_bytes(wat2wasm(b"(module)")?, out_path)
+                .unwrap_err(),
+            Box::new(WasmEdgeError::Core(CoreError::Common(
+                CoreCommonError::InvalidAOTConfigure
+            )))
+        );
         Ok(())
     }
 
