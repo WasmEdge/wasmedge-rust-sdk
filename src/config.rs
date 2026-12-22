@@ -83,6 +83,7 @@ impl ConfigBuilder {
         inner.tail_call(self.common_config.tail_call);
         inner.extended_const(self.common_config.extended_const);
         inner.annotations(self.common_config.annotations);
+        inner.wide_arithmetic(self.common_config.wide_arithmetic);
         inner.memory64(self.common_config.memory64);
         inner.component_model(self.common_config.component_model);
         // Apply the proposals that depend on others first. The options are consistent already, and
@@ -237,6 +238,11 @@ impl Config {
         self.inner.annotations_enabled()
     }
 
+    /// Checks if the WideArithmetic option turns on or not.
+    pub fn wide_arithmetic_enabled(&self) -> bool {
+        self.inner.wide_arithmetic_enabled()
+    }
+
     /// Checks if the Memory64 option turns on or not.
     pub fn memory64_enabled(&self) -> bool {
         self.inner.memory64_enabled()
@@ -386,6 +392,10 @@ impl Config {
 ///
 ///    Also see [Annotations Proposal](https://github.com/WebAssembly/annotations/blob/master/proposals/annotations/Overview.md).
 ///
+///  - `WideArithmetic` supports 128-bit addition and subtraction, and 64-bit multiplication with a 128-bit result.
+///
+///    Also see [Wide Arithmetic Proposal](https://github.com/WebAssembly/wide-arithmetic/blob/main/proposals/wide-arithmetic/Overview.md).
+///
 ///  - `Memory64` supports 64-bit memory indexes.
 ///
 ///    Also see [Memory64 Proposal](https://github.com/WebAssembly/memory64/blob/main/proposals/memory64/Overview.md).
@@ -433,6 +443,7 @@ pub struct CommonConfigOptions {
     tail_call: bool,
     extended_const: bool,
     annotations: bool,
+    wide_arithmetic: bool,
     memory64: bool,
     exception_handling: bool,
     function_references: bool,
@@ -458,6 +469,7 @@ impl CommonConfigOptions {
     /// * tail_call: true,
     /// * extended_const: true,
     /// * annotations: false,
+    /// * wide_arithmetic: false,
     /// * memory64: true,
     /// * exception_handling: true,
     /// * function_references: true,
@@ -479,6 +491,7 @@ impl CommonConfigOptions {
             tail_call: true,
             extended_const: true,
             annotations: false,
+            wide_arithmetic: false,
             memory64: true,
             exception_handling: true,
             function_references: true,
@@ -512,6 +525,7 @@ impl CommonConfigOptions {
             tail_call: false,
             extended_const: false,
             annotations: false,
+            wide_arithmetic: false,
             memory64: false,
             exception_handling: false,
             function_references: false,
@@ -740,6 +754,18 @@ impl CommonConfigOptions {
         }
     }
 
+    /// Enables or disables the WideArithmetic option.
+    ///
+    /// # Argument
+    ///
+    /// - `enable` specifies if the option turns on or not.
+    pub fn wide_arithmetic(self, enable: bool) -> Self {
+        Self {
+            wide_arithmetic: enable,
+            ..self
+        }
+    }
+
     /// Enables or disables the Memory64 option.
     ///
     /// # Argument
@@ -862,6 +888,7 @@ impl Default for CommonConfigOptions {
     /// * tail_call: true,
     /// * extended_const: true,
     /// * annotations: false,
+    /// * wide_arithmetic: false,
     /// * memory64: true,
     /// * exception_handling: true,
     /// * function_references: true,
@@ -1155,6 +1182,7 @@ mod proposal_tests {
         // disabled by default in WasmEdge 0.19.0
         assert!(!config.threads_enabled());
         assert!(!config.annotations_enabled());
+        assert!(!config.wide_arithmetic_enabled());
         assert!(!config.component_model_enabled());
         assert!(!config.allow_afunix_enabled());
 
@@ -1222,6 +1250,10 @@ mod proposal_tests {
         assert_eq!(
             config.annotations_enabled(),
             runtime_defaults.annotations_enabled()
+        );
+        assert_eq!(
+            config.wide_arithmetic_enabled(),
+            runtime_defaults.wide_arithmetic_enabled()
         );
         assert_eq!(
             config.component_model_enabled(),
@@ -1393,6 +1425,10 @@ mod proposal_tests {
         assert_eq!(config.memory64_enabled(), defaults.memory64_enabled());
         assert_eq!(config.threads_enabled(), defaults.threads_enabled());
         assert_eq!(config.annotations_enabled(), defaults.annotations_enabled());
+        assert_eq!(
+            config.wide_arithmetic_enabled(),
+            defaults.wide_arithmetic_enabled()
+        );
         assert_eq!(
             config.component_model_enabled(),
             defaults.component_model_enabled()

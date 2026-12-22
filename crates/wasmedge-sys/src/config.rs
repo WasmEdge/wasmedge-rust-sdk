@@ -64,6 +64,10 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///
 ///       Also see [Annotations Proposal](https://github.com/WebAssembly/annotations/blob/master/proposals/annotations/Overview.md).
 ///
+///     - `WideArithmetic` supports 128-bit addition and subtraction, and 64-bit multiplication with a 128-bit result.
+///
+///       Also see [Wide Arithmetic Proposal](https://github.com/WebAssembly/wide-arithmetic/blob/main/proposals/wide-arithmetic/Overview.md).
+///
 ///     - `Memory64` supports 64-bit memory indexes.
 ///
 ///       Also see [Memory64 Proposal](https://github.com/WebAssembly/memory64/blob/main/proposals/memory64/Overview.md).
@@ -523,6 +527,34 @@ impl Config {
         }
     }
 
+    /// Enables or disables the WideArithmetic option. By default, the option is disabled.
+    ///
+    /// # Argument
+    ///
+    /// * `enable` - Whether the option turns on or not.
+    pub fn wide_arithmetic(&mut self, enable: bool) {
+        unsafe {
+            if enable {
+                ffi::WasmEdge_ConfigureAddProposal(
+                    self.inner.0,
+                    ffi::WasmEdge_Proposal_WideArithmetic,
+                )
+            } else {
+                ffi::WasmEdge_ConfigureRemoveProposal(
+                    self.inner.0,
+                    ffi::WasmEdge_Proposal_WideArithmetic,
+                )
+            }
+        }
+    }
+
+    /// Checks if the WideArithmetic option turns on or not.
+    pub fn wide_arithmetic_enabled(&self) -> bool {
+        unsafe {
+            ffi::WasmEdge_ConfigureHasProposal(self.inner.0, ffi::WasmEdge_Proposal_WideArithmetic)
+        }
+    }
+
     /// Enables or disables the Memory64 option. By default, the option is enabled.
     ///
     /// # Argument
@@ -970,6 +1002,7 @@ mod tests {
         // Note: multi_memories is enabled by default in WasmEdge 0.16.1+
         assert!(config.multi_memories_enabled());
         assert!(!config.annotations_enabled());
+        assert!(!config.wide_arithmetic_enabled());
         assert!(config.bulk_memory_operations_enabled());
         // Note: exception_handling is enabled by default in WasmEdge 0.16.1+
         assert!(config.exception_handling_enabled());
@@ -1022,6 +1055,7 @@ mod tests {
         // set options
         config.multi_memories(true);
         config.annotations(true);
+        config.wide_arithmetic(true);
         config.bulk_memory_operations(false);
         config.exception_handling(true);
         config.memory64(true);
@@ -1049,6 +1083,7 @@ mod tests {
         // check new settings
         assert!(config.multi_memories_enabled());
         assert!(config.annotations_enabled());
+        assert!(config.wide_arithmetic_enabled());
         // exception_handling(true) turned bulk_memory_operations back on, and then
         // reference_types(false) turned off what depends on it
         assert!(config.bulk_memory_operations_enabled());
@@ -1200,6 +1235,7 @@ mod tests {
         assert!(config.exception_handling_enabled());
         assert!(config.memory64_enabled());
         assert!(!config.annotations_enabled());
+        assert!(!config.wide_arithmetic_enabled());
         assert!(!config.threads_enabled());
         assert!(!config.component_model_enabled());
 

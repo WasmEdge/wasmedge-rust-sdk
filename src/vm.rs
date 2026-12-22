@@ -431,6 +431,38 @@ mod tests {
     }
 
     #[test]
+    fn test_vm_wide_arithmetic() {
+        use crate::config::{CommonConfigOptions, ConfigBuilder};
+        use wasmedge_types::error::{CoreError, CoreLoadError, WasmEdgeError};
+
+        // the 128-bit sum of 0xffff_ffff_ffff_ffff and 1, as its low and high halves
+        let wasm_bytes = wat2wasm(
+            br#"(module (func (export "run") (result i64 i64)
+            (i64.add128 (i64.const -1) (i64.const 0) (i64.const 1) (i64.const 0))))"#,
+        )
+        .unwrap();
+
+        // the proposal is off by default
+        assert_eq!(
+            Module::from_bytes(None, &wasm_bytes).unwrap_err(),
+            Box::new(WasmEdgeError::Core(CoreError::Load(
+                CoreLoadError::IllegalOpCode
+            )))
+        );
+
+        let config = ConfigBuilder::new(CommonConfigOptions::default().wide_arithmetic(true))
+            .build()
+            .unwrap();
+        let mut vm = Vm::new(
+            Store::new(Some(&config), HashMap::<String, &mut dyn SyncInst>::new()).unwrap(),
+        );
+        let module = Module::from_bytes(Some(&config), &wasm_bytes).unwrap();
+        vm.register_module(None, module).unwrap();
+        let returns = vm.run_func(None, "run", []).unwrap();
+        assert_eq!((returns[0].to_i64(), returns[1].to_i64()), (0, 1));
+    }
+
+    #[test]
     fn test_vm_v128_lanes() {
         // the lanes tell the halves apart, which a round trip through the host cannot
         let wasm_bytes = wat2wasm(
