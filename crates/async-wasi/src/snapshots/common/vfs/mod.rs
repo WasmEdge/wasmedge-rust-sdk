@@ -72,6 +72,12 @@ pub struct Filestat {
     pub ctim: Option<std::time::SystemTime>,
 }
 
+/// Returns 0 for an unknown time and for one before 1970, which WASI cannot express.
+fn timestamp(time: Option<std::time::SystemTime>) -> wasi_types::__wasi_timestamp_t {
+    time.and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |time| time.as_nanos() as u64)
+}
+
 impl From<Filestat> for wasi_types::__wasi_filestat_t {
     fn from(stat: Filestat) -> wasi_types::__wasi_filestat_t {
         wasi_types::__wasi_filestat_t {
@@ -81,18 +87,9 @@ impl From<Filestat> for wasi_types::__wasi_filestat_t {
             __pad0: [0; 7],
             nlink: stat.nlink,
             size: stat.size,
-            atim: stat
-                .atim
-                .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64)
-                .unwrap_or(0),
-            mtim: stat
-                .mtim
-                .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64)
-                .unwrap_or(0),
-            ctim: stat
-                .ctim
-                .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64)
-                .unwrap_or(0),
+            atim: timestamp(stat.atim),
+            mtim: timestamp(stat.mtim),
+            ctim: timestamp(stat.ctim),
         }
     }
 }

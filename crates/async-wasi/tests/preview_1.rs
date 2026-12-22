@@ -10,7 +10,7 @@ use async_wasi::{
             vfs::{
                 impls::{MemoryDir, MemoryFile},
                 virtual_sys::{DiskFileSys, WasiVirtualSys},
-                WasiFile, WasiNode,
+                FileType, Filestat, WasiFile, WasiNode,
             },
         },
         preview_1::{async_poll::poll_oneoff, async_socket::*, *},
@@ -21,7 +21,7 @@ use bytemuck::{AnyBitPattern, NoUninit, Zeroable};
 use std::{
     io::{ErrorKind, IoSlice, IoSliceMut},
     net::{SocketAddr, TcpListener, TcpStream, UdpSocket},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 /// The linear memory of the guest.
@@ -407,6 +407,21 @@ fn a_file_in_memory_that_is_too_large() {
     let mut buf = [1; 12];
     assert_eq!(file.fd_pread(&mut [IoSliceMut::new(&mut buf)], 0), Ok(10));
     assert_eq!(&buf, b"tedatadata\x01\x01");
+}
+
+#[test]
+fn a_file_time_before_1970() {
+    let time = Some(SystemTime::UNIX_EPOCH - Duration::from_secs(1));
+    let stat = __wasi_filestat_t::from(Filestat {
+        filetype: FileType::REGULAR_FILE,
+        inode: 1,
+        nlink: 1,
+        size: 0,
+        atim: time,
+        mtim: time,
+        ctim: time,
+    });
+    assert_eq!((stat.atim, stat.mtim, stat.ctim), (0, 0, 0));
 }
 
 /// A `__wasi_subscription_t` for a relative time in nanoseconds.
