@@ -198,6 +198,11 @@ unsafe impl Send for InnerWasmEdgeString {}
 unsafe impl Sync for InnerWasmEdgeString {}
 
 /// Defines a WebAssembly value.
+///
+/// A value that refers to a function or a GC object does not keep it alive. Use it only while the
+/// [instance](crate::Instance) that it comes from exists. Since WasmEdge 0.19.0, the runtime reads
+/// the function or the object when the value is passed to a call, a [Table](crate::Table) or a
+/// [Global](crate::Global), so a value that outlives the instance can crash the program there.
 #[derive(Debug, Clone, Copy)]
 pub struct WasmValue {
     ctx: ffi::WasmEdge_Value,
@@ -309,6 +314,8 @@ impl WasmValue {
     /// Creates a [WasmValue] from a [FuncRef].
     ///
     /// Notice that the [WasmValue]s generated from [FuncRef]s are only meaningful when the `reference_types` option is enabled in the [Config](crate::Config).
+    ///
+    /// The value must not outlive the function, see [WasmValue].
     ///
     /// # Argument
     ///

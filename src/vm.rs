@@ -122,7 +122,7 @@ impl<'inst, T: ?Sized + SyncInst> Vm<'inst, T> {
     ///
     /// * `func_name` - The exported name of the target wasm function.
     ///
-    /// * `args` - The arguments to be passed to the target wasm function.
+    /// * `args` - The arguments to be passed to the target wasm function. A function reference among them must not outlive the [module instance](crate::Instance) that it comes from.
     ///
     /// # Error
     ///
@@ -170,7 +170,7 @@ impl<'inst, T: ?Sized + SyncInst> Vm<'inst, T> {
     ///
     /// * `func_name` - The exported name of the target wasm function.
     ///
-    /// * `args` - The arguments to be passed to the target wasm function.
+    /// * `args` - The arguments to be passed to the target wasm function. A function reference among them must not outlive the [module instance](crate::Instance) that it comes from.
     ///
     /// * `timeout` - The maximum execution time of the function to be run.
     ///
