@@ -5,6 +5,8 @@ use std::path::Path;
 use wasmedge_types::error::WasmEdgeError;
 
 /// Defines WasmEdge ahead-of-time(AOT) compiler and the relevant APIs.
+///
+/// Compile modules again after a WasmEdge upgrade that changes the format of the compiled code, as 0.19.0 does. Otherwise, in the [Aot](wasmedge_types::RunMode::Aot) run mode, the only one that uses compiled code, a module in the [Wasm](wasmedge_types::CompilerOutputFormat::Wasm) output format still loads but runs interpreted, and WasmEdge only logs an error. One in the [Native](wasmedge_types::CompilerOutputFormat::Native) output format fails to load with [MalformedVersion](wasmedge_types::error::CoreLoadError::MalformedVersion). The other run modes reject every module in the Native format with [MalformedMagic](wasmedge_types::error::CoreLoadError::MalformedMagic).
 #[derive(Debug)]
 pub struct Compiler {
     pub(crate) inner: InnerCompiler,
