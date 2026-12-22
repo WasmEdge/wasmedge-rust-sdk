@@ -5,6 +5,7 @@ use async_wasi::{
         common::{
             error::Errno,
             memory::{Memory, WasmPtr},
+            net::{async_tokio::AsyncWasiSocket, WasiSocketState},
             types::*,
         },
         preview_1::{async_poll::poll_oneoff, async_socket::*},
@@ -13,8 +14,8 @@ use async_wasi::{
 };
 use bytemuck::{AnyBitPattern, NoUninit};
 use std::{
-    io::{IoSlice, IoSliceMut},
-    net::{SocketAddr, UdpSocket},
+    io::{ErrorKind, IoSlice, IoSliceMut},
+    net::{SocketAddr, TcpListener, TcpStream, UdpSocket},
     time::{Duration, Instant},
 };
 
@@ -183,6 +184,56 @@ async fn socket_timeouts_out_of_range() {
             assert_eq!(result, Err(Errno::__WASI_ERRNO_DOM), "{timeval:?}");
         }
     }
+}
+
+#[tokio::test]
+async fn a_socket_timeout_does_not_make_the_socket_non_blocking() {
+    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let address = socket.local_addr().unwrap();
+    let mut socket = AsyncWasiSocket::from_udpsocket(socket, WasiSocketState::default()).unwrap();
+    let timeout = Some(Duration::from_secs(5));
+    socket.set_so_recv_timeout(timeout).unwrap();
+    socket.set_so_send_timeout(timeout).unwrap();
+    socket.set_so_recv_timeout(None).unwrap();
+    socket.set_so_send_timeout(None).unwrap();
+
+    // the data comes after the 50 ms that a non-blocking socket waits
+    let send = async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
+        sender.send_to(b"data", address).unwrap();
+    };
+    let mut buf = [0; 8];
+    let mut bufs = [IoSliceMut::new(&mut buf)];
+    let (received, ()) = tokio::join!(socket.recv(&mut bufs, 0), send);
+    assert_eq!(received.unwrap(), (4, false));
+    assert!(!socket.get_nonblocking());
+}
+
+#[tokio::test]
+async fn accept_waits_for_the_receive_timeout() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let mut listener =
+        AsyncWasiSocket::from_tcplistener(listener, WasiSocketState::default()).unwrap();
+    let timeout = Duration::from_millis(100);
+    listener.set_so_recv_timeout(Some(timeout)).unwrap();
+    let start = Instant::now();
+    assert_eq!(
+        listener.accept().await.unwrap_err().kind(),
+        ErrorKind::WouldBlock
+    );
+    assert!(start.elapsed() >= timeout, "{:?}", start.elapsed());
+
+    listener
+        .set_so_recv_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let connect = async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        TcpStream::connect(address).unwrap()
+    };
+    let (accepted, _client) = tokio::join!(listener.accept(), connect);
+    accepted.unwrap();
 }
 
 /// A `__wasi_subscription_t` for a relative time in nanoseconds.
