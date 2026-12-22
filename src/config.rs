@@ -947,10 +947,10 @@ impl Default for CommonConfigOptions {
 /// [CompilerConfigOptions] is used to set the AOT compiler related configuration options, which are
 ///
 ///  - Compiler Optimization Levels
-///    - `O0` performs as many optimizations as possible.
+///    - `O0` disables as many optimizations as possible.
 ///    
 ///    - `O1` optimizes quickly without destroying debuggability  
-///    - `02` optimizes for fast execution as much as possible without triggering significant incremental
+///    - `O2` optimizes for fast execution as much as possible without triggering significant incremental
 ///      compile time or code size growth  
 ///    - `O3` optimizes for fast execution as much as possible  
 ///    - `Os` optimizes for small code size as much as possible without triggering significant incremental

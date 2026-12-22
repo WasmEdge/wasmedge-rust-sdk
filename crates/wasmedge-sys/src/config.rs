@@ -107,11 +107,11 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///   and generic binary.
 ///
 ///     - Compiler Optimization Levels
-///         - `O0` performs as many optimizations as possible.
+///         - `O0` disables as many optimizations as possible.
 ///         
 ///         - `O1` optimizes quickly without destroying debuggability.
 ///
-///         - `02` optimizes for fast execution as much as possible without triggering significant incremental
+///         - `O2` optimizes for fast execution as much as possible without triggering significant incremental
 ///           compile time or code size growth.
 ///
 ///         - `O3` optimizes for fast execution as much as possible.
