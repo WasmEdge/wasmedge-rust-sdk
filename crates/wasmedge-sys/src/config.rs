@@ -9,7 +9,7 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///
 /// [Config] manages the configuration options, which are used to initiate [Loader](crate::Loader), [Validator](crate::Validator), [Executor](crate::Executor), and [Compiler](crate::Compiler).
 ///
-/// The configuration options are categorized into the following four groups:
+/// The configuration options are categorized into the following groups:
 ///
 /// - **WebAssembly Proposals**
 ///
@@ -87,6 +87,9 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///     - `Component` supports the WebAssembly component model. The support is experimental.
 ///
 ///       Also see [Component Model Proposal](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Explainer.md).
+///
+/// - **Loading**
+///     - `wat` loads the WebAssembly text format besides the binary format. The support is experimental.
 ///
 /// - **Memory Management**
 ///     - `max_memory_pages` limits the pages, of 64 KiB each, that a [Memory](crate::Memory) may hold.
@@ -763,6 +766,27 @@ impl Config {
         }
     }
 
+    /// Enables or disables loading the WebAssembly text format. By default, the option is disabled.
+    ///
+    /// When it is on, [Loader::from_bytes](crate::Loader::from_bytes) and
+    /// `Compiler::compile_from_bytes` take WAT text as well as WASM binaries.
+    /// [Loader::from_file](crate::Loader::from_file) reads `.wat` files without it.
+    ///
+    /// Notice that the WAT support in WasmEdge is experimental. A WasmEdge library built without
+    /// it ignores the option.
+    ///
+    /// # Argument
+    ///
+    /// * `enable` - Whether the option turns on or not.
+    pub fn wat(&mut self, enable: bool) {
+        unsafe { ffi::WasmEdge_ConfigureSetEnableWAT(self.inner.0, enable) }
+    }
+
+    /// Checks if loading the WebAssembly text format turns on or not.
+    pub fn wat_enabled(&self) -> bool {
+        unsafe { ffi::WasmEdge_ConfigureIsEnableWAT(self.inner.0) }
+    }
+
     /// Resets the enabled proposals to the preset of the given WebAssembly standard.
     ///
     /// All proposals set before this call are overwritten; the proposals that do not belong to
@@ -1050,6 +1074,7 @@ mod tests {
         // Note: gc is enabled by default in WasmEdge 0.16.1+
         assert!(config.gc_enabled());
         assert!(!config.component_model_enabled());
+        assert!(!config.wat_enabled());
         assert!(!config.allow_afunix_enabled());
         assert!(!config.is_cost_measuring());
         #[cfg(feature = "aot")]
@@ -1180,6 +1205,10 @@ mod tests {
         assert_eq!(config.get_max_stack_size(), 1 << 20);
         config.set_max_stack_size(u64::MAX);
         assert_eq!(config.get_max_stack_size(), u64::MAX);
+
+        // load the WAT text format
+        config.wat(true);
+        assert!(config.wat_enabled());
 
         // set the table size limit, up to the u64 that memory64 needs
         config.set_max_table_size(1 << 32);

@@ -86,6 +86,7 @@ impl ConfigBuilder {
         inner.wide_arithmetic(self.common_config.wide_arithmetic);
         inner.memory64(self.common_config.memory64);
         inner.component_model(self.common_config.component_model);
+        inner.wat(self.common_config.wat);
         // Apply the proposals that depend on others first. The options are consistent already, and
         // the runtime starts with all of these proposals on, so it never has to change one on its
         // own and warn about it.
@@ -274,6 +275,11 @@ impl Config {
         self.inner.component_model_enabled()
     }
 
+    /// Checks if loading the WebAssembly text format turns on or not.
+    pub fn wat_enabled(&self) -> bool {
+        self.inner.wat_enabled()
+    }
+
     /// Checks if the `AF_UNIX` sockets option turns on or not.
     pub fn allow_afunix_enabled(&self) -> bool {
         self.inner.allow_afunix_enabled()
@@ -422,6 +428,8 @@ impl Config {
 ///
 ///    Also see [Component Model Proposal](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Explainer.md).
 ///
+///  - `wat` loads the WebAssembly text format besides the binary format. The support is experimental.
+///
 /// Some proposals depend on others: enabling a proposal also enables the ones that it depends
 /// on, and disabling a proposal also disables the ones that depend on it. When two calls
 /// contradict each other, the last one wins.
@@ -454,6 +462,7 @@ pub struct CommonConfigOptions {
     exception_handling: bool,
     function_references: bool,
     component_model: bool,
+    wat: bool,
     run_mode: RunMode,
 }
 impl CommonConfigOptions {
@@ -480,6 +489,7 @@ impl CommonConfigOptions {
     /// * exception_handling: true,
     /// * function_references: true,
     /// * component_model: false,
+    /// * wat: false,
     /// * run_mode: RunMode::Interpreter,
     pub fn new() -> Self {
         Self {
@@ -502,6 +512,7 @@ impl CommonConfigOptions {
             exception_handling: true,
             function_references: true,
             component_model: false,
+            wat: false,
             run_mode: RunMode::Interpreter,
         }
     }
@@ -536,6 +547,7 @@ impl CommonConfigOptions {
             exception_handling: false,
             function_references: false,
             component_model: false,
+            wat: false,
             run_mode: RunMode::Interpreter,
         };
         match standard {
@@ -835,6 +847,25 @@ impl CommonConfigOptions {
         }
     }
 
+    /// Enables or disables loading the WebAssembly text format. By default, the option is disabled.
+    ///
+    /// When it is on, [Module::from_bytes](crate::Module::from_bytes) and
+    /// `Compiler::compile_from_bytes` take WAT text as well as WASM binaries.
+    /// [Module::from_file](crate::Module::from_file) reads `.wat` files without it.
+    ///
+    /// Notice that the WAT support in WasmEdge is experimental. A WasmEdge library built without
+    /// it ignores the option.
+    ///
+    /// # Argument
+    ///
+    /// - `enable` specifies if the option turns on or not.
+    pub fn wat(self, enable: bool) -> Self {
+        Self {
+            wat: enable,
+            ..self
+        }
+    }
+
     /// Enables or disables the `ForceInterpreter` option.
     ///
     /// # Argument
@@ -899,6 +930,7 @@ impl Default for CommonConfigOptions {
     /// * exception_handling: true,
     /// * function_references: true,
     /// * component_model: false,
+    /// * wat: false,
     /// * run_mode: RunMode::Interpreter,
     fn default() -> Self {
         Self::new()
@@ -1215,6 +1247,7 @@ mod proposal_tests {
         assert!(!config.annotations_enabled());
         assert!(!config.wide_arithmetic_enabled());
         assert!(!config.component_model_enabled());
+        assert!(!config.wat_enabled());
         assert!(!config.allow_afunix_enabled());
 
         assert_eq!(config.run_mode(), RunMode::Interpreter);
@@ -1291,6 +1324,7 @@ mod proposal_tests {
             config.component_model_enabled(),
             runtime_defaults.component_model_enabled()
         );
+        assert_eq!(config.wat_enabled(), runtime_defaults.wat_enabled());
         assert_eq!(
             config.allow_afunix_enabled(),
             runtime_defaults.allow_afunix_enabled()

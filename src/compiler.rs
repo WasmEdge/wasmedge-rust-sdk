@@ -61,7 +61,7 @@ impl Compiler {
     ///
     /// # Argument
     ///
-    /// * `bytes` - A in-memory WASM bytes.
+    /// * `bytes` - A in-memory WASM bytes. They may be WAT text if the configuration turns [CommonConfigOptions::wat](crate::config::CommonConfigOptions::wat) on.
     ///
     /// * `filename` - The filename of the generated shared library file.
     ///
