@@ -431,8 +431,8 @@ impl<T: Sized> ImportModule<T> {
     ///
     /// This function will take over the lifetime management of `ctx`, so do not call `ffi::WasmEdge_ModuleInstanceDelete` on `ctx` after this.
     pub unsafe fn from_raw(ctx: *mut ffi::WasmEdge_ModuleInstanceContext) -> Self {
-        let wasmedge_s = WasmEdgeString::from_raw(ffi::WasmEdge_ModuleInstanceGetModuleName(ctx));
-        let name = (&wasmedge_s).into();
+        // the name belongs to the context
+        let name = ffi::WasmEdge_ModuleInstanceGetModuleName(ctx).into();
         Self {
             inner: InnerInstance(ctx),
             name,
@@ -905,6 +905,16 @@ mod tests {
         assert_eq!(import.add_global("late_global", global), Err(finalized));
 
         Ok(())
+    }
+
+    #[test]
+    fn test_instance_import_module_from_raw() {
+        let import = ImportModule::create("extern", Box::new(7_i32)).unwrap();
+        let import = std::mem::ManuallyDrop::new(import);
+        // SAFETY: Nothing else owns the context, and its host data is an `i32`.
+        let import = unsafe { ImportModule::<i32>::from_raw(import.as_raw()) };
+        assert_eq!(import.name().as_deref(), Some("extern"));
+        assert_eq!(import.get_host_data(), &7);
     }
 
     #[cfg(target_family = "unix")]
