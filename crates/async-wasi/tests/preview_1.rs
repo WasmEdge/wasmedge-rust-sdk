@@ -492,3 +492,13 @@ async fn poll_oneoff_without_subscriptions() {
     let mut ctx = WasiCtx::new();
     assert_eq!(poll(&mut ctx, &mut GuestMemory::new(), &[]).await, []);
 }
+
+#[tokio::test]
+async fn poll_oneoff_waits_for_the_longest_timeout() {
+    let mut ctx = WasiCtx::new();
+    let mut mem = GuestMemory::new();
+    let clock = [clock(7, u64::MAX, 2)];
+    let poll = poll(&mut ctx, &mut mem, &clock);
+    let result = tokio::time::timeout(Duration::from_millis(100), poll).await;
+    assert!(result.is_err(), "{result:?}");
+}
