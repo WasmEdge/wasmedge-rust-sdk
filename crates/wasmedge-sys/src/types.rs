@@ -300,6 +300,8 @@ impl WasmValue {
     }
 
     /// Checks if a [WasmValue] is NullRef or not.
+    ///
+    /// Since WasmEdge 0.19.0, this is `false` for every value that is not a reference. Before, it could be `true` for a number.
     pub fn is_null_ref(&self) -> bool {
         unsafe { ffi::WasmEdge_ValueIsNullRef(self.ctx) }
     }
@@ -539,6 +541,8 @@ mod tests {
         ] {
             assert!(val.func_ref().is_none(), "{val:?}");
             assert_eq!(val.extern_ref::<i32>(), None, "{val:?}");
+            // only the first value is a reference
+            assert_eq!(val.is_null_ref(), val.ty() == ValType::ExternRef, "{val:?}");
         }
     }
 
