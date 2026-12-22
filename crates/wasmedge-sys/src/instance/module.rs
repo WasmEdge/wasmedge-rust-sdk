@@ -88,6 +88,35 @@ pub trait AsInstance {
         }
     }
 
+    /// Returns the exported [table instance](crate::Table) by name, to change it.
+    ///
+    /// # Argument
+    ///
+    /// * `name` - The name of the target exported [table instance](crate::Table).
+    ///
+    /// # Error
+    ///
+    /// If fail to find the target [table instance](crate::Table), then an error is returned.
+    fn get_table_mut(&mut self, name: impl AsRef<str>) -> WasmEdgeResult<InnerRef<Table, &mut Self>>
+    where
+        Self: Sized,
+    {
+        let table_name: WasmEdgeString = name.as_ref().into();
+        let ctx =
+            unsafe { ffi::WasmEdge_ModuleInstanceFindTable(self.as_ptr(), table_name.as_raw()) };
+        match ctx.is_null() {
+            true => Err(Box::new(WasmEdgeError::Instance(
+                InstanceError::NotFoundTable(name.as_ref().to_string()),
+            ))),
+            false => {
+                let table = std::mem::ManuallyDrop::new(Table {
+                    inner: InnerTable(ctx),
+                });
+                Ok(unsafe { InnerRef::create_from_mut(table, self) })
+            }
+        }
+    }
+
     /// Returns the exported [memory instance](crate::Memory) by name.
     ///
     /// # Argument
@@ -909,6 +938,23 @@ mod tests {
         )?;
         assert_eq!(import.add_global("late_global", global), Err(finalized));
 
+        Ok(())
+    }
+
+    #[test]
+    fn test_instance_get_table_mut() -> Result<(), Box<dyn std::error::Error>> {
+        let mut import = ImportModule::<()>::create("extern", Box::new(()))?;
+        let table = Table::create(TableType::new(RefType::FuncRef, 1, Some(10)))?;
+        import.add_table("table", table)?;
+
+        import.get_table_mut("table")?.grow(2)?;
+        assert_eq!(import.get_table("table")?.capacity(), 3);
+        assert_eq!(
+            import.get_table_mut("missing").map(|_| ()),
+            Err(Box::new(WasmEdgeError::Instance(
+                InstanceError::NotFoundTable("missing".into())
+            )))
+        );
         Ok(())
     }
 
