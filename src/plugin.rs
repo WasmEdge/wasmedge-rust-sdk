@@ -24,7 +24,7 @@ pub struct NNPreload {
     backend: GraphEncoding,
     /// The execution target, on which the inference runs.
     target: ExecutionTarget,
-    /// The path to the model file. Note that the path is the guest path instead of the host path.
+    /// The path to the model file on the host. The plug-in opens it directly, so the file does not have to be in a preopened directory.
     path: std::path::PathBuf,
 }
 #[cfg(feature = "wasi_nn")]
@@ -40,7 +40,7 @@ impl NNPreload {
     ///
     /// * `target` - The execution target, on which the inference runs.
     ///
-    /// * `path` - The path to the model file. Note that the path is the guest path instead of the host path.
+    /// * `path` - The path to the model file on the host. The plug-in opens it directly, so the file does not have to be in a preopened directory.
     ///
     pub fn new(
         alias: impl AsRef<str>,
