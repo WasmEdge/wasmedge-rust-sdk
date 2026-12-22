@@ -78,23 +78,23 @@ impl ConfigBuilder {
         inner.non_trap_conversions(self.common_config.non_trap_conversions);
         inner.sign_extension_operators(self.common_config.sign_extension_operators);
         inner.multi_value(self.common_config.multi_value);
-        inner.bulk_memory_operations(self.common_config.bulk_memory_operations);
-        inner.simd(self.common_config.simd);
-        inner.relax_simd(self.common_config.relax_simd);
         inner.multi_memories(self.common_config.multi_memories);
         inner.threads(self.common_config.threads);
         inner.tail_call(self.common_config.tail_call);
         inner.extended_const(self.common_config.extended_const);
         inner.annotations(self.common_config.annotations);
         inner.memory64(self.common_config.memory64);
-        inner.exception_handling(self.common_config.exception_handling);
         inner.component_model(self.common_config.component_model);
-        // The GC proposal depends on FunctionReferences, and both depend on ReferenceTypes.
-        // Apply the dependents first, so that disabling a dependency is not silently ignored
-        // by the runtime while a dependent is still enabled.
+        // Apply the proposals that depend on others first. The options are consistent already, and
+        // the runtime starts with all of these proposals on, so it never has to change one on its
+        // own and warn about it.
         inner.gc(self.common_config.gc);
         inner.function_references(self.common_config.function_references);
+        inner.exception_handling(self.common_config.exception_handling);
         inner.reference_types(self.common_config.reference_types);
+        inner.bulk_memory_operations(self.common_config.bulk_memory_operations);
+        inner.relax_simd(self.common_config.relax_simd);
+        inner.simd(self.common_config.simd);
         inner.set_run_mode(self.common_config.run_mode);
 
         if let Some(stat_config) = self.stat_config {
@@ -405,6 +405,18 @@ impl Config {
 ///  - `Component` supports the WebAssembly component model. The support is experimental.
 ///
 ///    Also see [Component Model Proposal](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Explainer.md).
+///
+/// Some proposals depend on others: enabling a proposal also enables the ones that it depends
+/// on, and disabling a proposal also disables the ones that depend on it. When two calls
+/// contradict each other, the last one wins.
+///
+///  - `GC` depends on `FunctionReferences`.
+///
+///  - `FunctionReferences` and `ExceptionHandling` depend on `ReferenceTypes`.
+///
+///  - `ReferenceTypes` depends on `BulkMemoryOperations`.
+///
+///  - `RelaxSIMD` depends on `SIMD`.
 #[derive(Debug, Clone, Copy)]
 pub struct CommonConfigOptions {
     mutable_globals: bool,
@@ -587,17 +599,26 @@ impl CommonConfigOptions {
 
     /// Enables or disables the BulkMemoryOperations option.
     ///
+    /// Disabling it also disables ReferenceTypes, which depends on it.
+    ///
     /// # Argument
     ///
     /// - `enable` specifies if the option turns on or not.
     pub fn bulk_memory_operations(self, enable: bool) -> Self {
         Self {
             bulk_memory_operations: enable,
-            ..self
+            ..if enable {
+                self
+            } else {
+                self.reference_types(false)
+            }
         }
     }
 
     /// Enables or disables the ReferenceTypes option.
+    ///
+    /// Enabling it also enables BulkMemoryOperations, which it depends on. Disabling it also
+    /// disables FunctionReferences and ExceptionHandling, which depend on it.
     ///
     /// # Argument
     ///
@@ -605,11 +626,17 @@ impl CommonConfigOptions {
     pub fn reference_types(self, enable: bool) -> Self {
         Self {
             reference_types: enable,
-            ..self
+            ..if enable {
+                self.bulk_memory_operations(true)
+            } else {
+                self.function_references(false).exception_handling(false)
+            }
         }
     }
 
     /// Enables or disables the SIMD option.
+    ///
+    /// Disabling it also disables RelaxSIMD, which depends on it.
     ///
     /// # Argument
     ///
@@ -617,11 +644,13 @@ impl CommonConfigOptions {
     pub fn simd(self, enable: bool) -> Self {
         Self {
             simd: enable,
-            ..self
+            ..if enable { self } else { self.relax_simd(false) }
         }
     }
 
     /// Enables or disables the RelaxSIMD option.
+    ///
+    /// Enabling it also enables SIMD, which it depends on.
     ///
     /// # Argument
     ///
@@ -629,7 +658,7 @@ impl CommonConfigOptions {
     pub fn relax_simd(self, enable: bool) -> Self {
         Self {
             relax_simd: enable,
-            ..self
+            ..if enable { self.simd(true) } else { self }
         }
     }
 
@@ -659,14 +688,20 @@ impl CommonConfigOptions {
 
     /// Enables or disables the GC option.
     ///
-    /// The GC proposal depends on the FunctionReferences and ReferenceTypes proposals: while GC
-    /// is enabled, the runtime keeps both dependencies enabled and ignores disabling them.
+    /// Enabling it also enables FunctionReferences, which it depends on.
     ///
     /// # Argument
     ///
     /// - `enable` specifies if the option turns on or not.
     pub fn gc(self, enable: bool) -> Self {
-        Self { gc: enable, ..self }
+        Self {
+            gc: enable,
+            ..if enable {
+                self.function_references(true)
+            } else {
+                self
+            }
+        }
     }
 
     /// Enables or disables the TailCall option.
@@ -719,21 +754,26 @@ impl CommonConfigOptions {
 
     /// Enables or disables the ExceptionHandling option.
     ///
+    /// Enabling it also enables ReferenceTypes, which it depends on.
+    ///
     /// # Argument
     ///
     /// - `enable` specifies if the option turns on or not.
     pub fn exception_handling(self, enable: bool) -> Self {
         Self {
             exception_handling: enable,
-            ..self
+            ..if enable {
+                self.reference_types(true)
+            } else {
+                self
+            }
         }
     }
 
     /// Enables or disables the FunctionReferences option.
     ///
-    /// The FunctionReferences proposal depends on the ReferenceTypes proposal: while
-    /// FunctionReferences is enabled, the runtime keeps ReferenceTypes enabled and ignores
-    /// disabling it. Disabling FunctionReferences is ignored while the GC proposal stays enabled.
+    /// Enabling it also enables ReferenceTypes, which it depends on. Disabling it also disables
+    /// GC, which depends on it.
     ///
     /// # Argument
     ///
@@ -741,7 +781,11 @@ impl CommonConfigOptions {
     pub fn function_references(self, enable: bool) -> Self {
         Self {
             function_references: enable,
-            ..self
+            ..if enable {
+                self.reference_types(true)
+            } else {
+                self.gc(false)
+            }
         }
     }
 
@@ -1193,39 +1237,68 @@ mod proposal_tests {
         );
     }
 
-    /// Disabling ReferenceTypes together with its dependents must not be silently ignored:
-    /// the dependents (GC, FunctionReferences) must be disabled before the dependency.
+    /// Each case lists, as bits, whether BulkMemoryOperations, ReferenceTypes, ExceptionHandling,
+    /// FunctionReferences, GC, SIMD and RelaxSIMD end up enabled.
     #[test]
-    fn test_config_disable_proposals_in_dependency_order() {
-        let config = ConfigBuilder::new(
-            CommonConfigOptions::default()
-                .gc(false)
-                .function_references(false)
-                .reference_types(false),
-        )
-        .build()
-        .unwrap();
-
-        assert!(!config.gc_enabled());
-        assert!(!config.function_references_enabled());
-        assert!(!config.reference_types_enabled());
-    }
-
-    /// While GC stays enabled, the runtime keeps its dependencies enabled.
-    #[test]
-    fn test_config_gc_keeps_dependencies_enabled() {
-        let config = ConfigBuilder::new(
-            CommonConfigOptions::default()
-                .gc(true)
-                .function_references(false)
-                .reference_types(false),
-        )
-        .build()
-        .unwrap();
-
-        assert!(config.gc_enabled());
-        assert!(config.function_references_enabled());
-        assert!(config.reference_types_enabled());
+    fn test_config_proposal_dependencies() {
+        let all = CommonConfigOptions::default();
+        let wasm1 = CommonConfigOptions::from_wasm_standard(WasmStandard::Wasm1);
+        let cases = [
+            ("bulk off", all.bulk_memory_operations(false), "0000011"),
+            ("reference types off", all.reference_types(false), "1000011"),
+            (
+                "function references off",
+                all.function_references(false),
+                "1110011",
+            ),
+            (
+                "exception handling off",
+                all.exception_handling(false),
+                "1101111",
+            ),
+            ("gc off", all.gc(false), "1111011"),
+            ("simd off", all.simd(false), "1111100"),
+            ("relaxed simd off", all.relax_simd(false), "1111110"),
+            ("gc on", wasm1.gc(true), "1101100"),
+            (
+                "function references on",
+                wasm1.function_references(true),
+                "1101000",
+            ),
+            (
+                "exception handling on",
+                wasm1.exception_handling(true),
+                "1110000",
+            ),
+            ("reference types on", wasm1.reference_types(true), "1100000"),
+            ("relaxed simd on", wasm1.relax_simd(true), "0000011"),
+            // the last call wins
+            (
+                "gc on, then off below",
+                all.gc(true).reference_types(false),
+                "1000011",
+            ),
+            (
+                "off below, then gc on",
+                all.reference_types(false).gc(true),
+                "1101111",
+            ),
+        ];
+        for (name, options, expected) in cases {
+            let config = ConfigBuilder::new(options).build().unwrap();
+            let enabled = [
+                config.bulk_memory_operations_enabled(),
+                config.reference_types_enabled(),
+                config.exception_handling_enabled(),
+                config.function_references_enabled(),
+                config.gc_enabled(),
+                config.simd_enabled(),
+                config.relax_simd_enabled(),
+            ]
+            .map(|on| if on { "1" } else { "0" })
+            .concat();
+            assert_eq!(enabled, expected, "{name}");
+        }
     }
 
     #[test]
