@@ -76,7 +76,8 @@ impl std::str::FromStr for NNPreload {
     type Err = WasmEdgeError;
 
     fn from_str(preload: &str) -> std::result::Result<Self, Self::Err> {
-        let nn_preload: Vec<&str> = preload.split(':').collect();
+        // the path is the rest, and can have colons itself, as on Windows
+        let nn_preload: Vec<&str> = preload.splitn(4, ':').collect();
         if nn_preload.len() != 4 {
             return Err(WasmEdgeError::Operation(format!(
                 "Failed to convert to NNPreload value. Invalid preload string: {}. The correct format is: 'alias:backend:target:path'",
@@ -115,6 +116,17 @@ fn test_generate_nnpreload_from_str() {
         nnpreload.path,
         std::path::PathBuf::from("llama-2-7b-chat.Q5_K_M.gguf")
     );
+
+    // valid preload string: a path with colons
+    for path in [
+        r"C:\models\llama-2-7b-chat.Q5_K_M.gguf",
+        "model.xml:model.bin",
+    ] {
+        let preload = format!("default:GGML:CPU:{path}");
+        let nnpreload = NNPreload::from_str(&preload).unwrap();
+        assert_eq!(nnpreload.path, std::path::PathBuf::from(path));
+        assert_eq!(nnpreload.to_string(), preload);
+    }
 
     // invalid preload string
     let preload = "default:CPU:GGML:llama-2-7b-chat.Q5_K_M.gguf";
