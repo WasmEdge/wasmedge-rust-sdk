@@ -7,8 +7,9 @@ use async_wasi::{
             memory::{Memory, WasmPtr},
             net::{async_tokio::AsyncWasiSocket, WasiSocketState},
             types::*,
+            vfs::virtual_sys::DiskFileSys,
         },
-        preview_1::{async_poll::poll_oneoff, async_socket::*},
+        preview_1::{async_poll::poll_oneoff, async_socket::*, *},
     },
     WasiCtx,
 };
@@ -88,6 +89,45 @@ impl Memory for GuestMemory {
             .copy_from_slice(bytemuck::bytes_of(&data));
         Ok(())
     }
+}
+
+/// A host directory that is mounted at `/`, as descriptor 3, and deleted at the end of the test.
+struct HostDir(std::path::PathBuf);
+
+impl HostDir {
+    fn mount(ctx: &mut WasiCtx, name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("async-wasi-{name}-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        ctx.mount_file_sys("/", Box::new(DiskFileSys::new(dir.clone()).unwrap()));
+        Self(dir)
+    }
+}
+
+impl Drop for HostDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+const DIR: i32 = 3;
+
+#[test]
+fn path_rename_checks_the_descriptors() {
+    let mut ctx = WasiCtx::new();
+    let dir = HostDir::mount(&mut ctx, "rename");
+    let mut mem = GuestMemory::new();
+    mem.write_data(WasmPtr::from(0), *b"ab").unwrap();
+    // a descriptor that was never open, at the end of the table and past it
+    for fd in [4, 100, i32::MAX, -1] {
+        for (from, to) in [(DIR, fd), (fd, DIR), (fd, fd)] {
+            let result = path_rename(&mut ctx, &mem, from, 0.into(), 1, to, 1.into(), 1);
+            assert_eq!(result, Err(Errno::__WASI_ERRNO_BADF), "{from} {to}");
+        }
+    }
+
+    std::fs::write(dir.0.join("a"), "text").unwrap();
+    path_rename(&mut ctx, &mem, DIR, 0.into(), 1, DIR, 1.into(), 1).unwrap();
+    assert_eq!(std::fs::read_to_string(dir.0.join("b")).unwrap(), "text");
 }
 
 const SOL_SOCKET: u32 = __wasi_sock_opt_level_t::__WASI_SOCK_OPT_LEVEL_SOL_SOCKET;
