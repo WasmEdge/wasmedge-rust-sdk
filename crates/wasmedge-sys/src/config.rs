@@ -339,6 +339,8 @@ impl Config {
 
     /// Enables or disables the BulkMemoryOperations option. By default, the option is enabled.
     ///
+    /// Disabling it also disables ReferenceTypes, which depends on it.
+    ///
     /// # Argument
     ///
     /// * `enable` - Whether the option turns on or not.
@@ -370,6 +372,9 @@ impl Config {
 
     /// Enables or disables the ReferenceTypes option. By default, the option is enabled.
     ///
+    /// Enabling it also enables BulkMemoryOperations, which it depends on. Disabling it also
+    /// disables FunctionReferences and ExceptionHandling, which depend on it.
+    ///
     /// # Argument
     ///
     /// * `enable` - Whether the option turns on or not.
@@ -398,6 +403,8 @@ impl Config {
 
     /// Enables or disables the SIMD option. By default, the option is enabled.
     ///
+    /// Disabling it also disables RelaxSIMD, which depends on it.
+    ///
     /// # Argument
     ///
     /// * `enable` - Whether the option turns on or not.
@@ -417,6 +424,8 @@ impl Config {
     }
 
     /// Enables or disables the RelaxSIMD option. By default, the option is enabled.
+    ///
+    /// Enabling it also enables SIMD, which it depends on.
     ///
     /// # Argument
     ///
@@ -556,9 +565,7 @@ impl Config {
 
     /// Enables or disables the GC option. By default, the option is enabled.
     ///
-    /// The GC proposal depends on the FunctionReferences and ReferenceTypes proposals: enabling
-    /// GC keeps both dependencies enabled, and disabling either dependency is ignored while GC
-    /// stays enabled.
+    /// Enabling it also enables FunctionReferences, which it depends on.
     ///
     /// # Argument
     ///
@@ -579,6 +586,8 @@ impl Config {
     }
 
     /// Enables or disables the ExceptionHandling option. By default, the option is enabled.
+    ///
+    /// Enabling it also enables ReferenceTypes, which it depends on.
     ///
     /// # Argument
     ///
@@ -611,10 +620,8 @@ impl Config {
 
     /// Enables or disables the FunctionReferences option. By default, the option is enabled.
     ///
-    /// The FunctionReferences proposal depends on the ReferenceTypes proposal: enabling
-    /// FunctionReferences keeps ReferenceTypes enabled, and disabling ReferenceTypes is ignored
-    /// while FunctionReferences stays enabled. Disabling FunctionReferences is ignored while the
-    /// GC proposal stays enabled.
+    /// Enabling it also enables ReferenceTypes, which it depends on. Disabling it also disables
+    /// GC, which depends on it.
     ///
     /// # Argument
     ///
@@ -1042,17 +1049,17 @@ mod tests {
         // check new settings
         assert!(config.multi_memories_enabled());
         assert!(config.annotations_enabled());
-        assert!(!config.bulk_memory_operations_enabled());
-        assert!(config.exception_handling_enabled());
-        // Note: function_references is enabled by default in WasmEdge 0.16.1+
-        assert!(config.function_references_enabled());
+        // exception_handling(true) turned bulk_memory_operations back on, and then
+        // reference_types(false) turned off what depends on it
+        assert!(config.bulk_memory_operations_enabled());
+        assert!(!config.exception_handling_enabled());
+        assert!(!config.function_references_enabled());
         assert!(config.memory64_enabled());
         assert!(!config.multi_value_enabled());
         assert!(!config.mutable_globals_enabled());
         assert!(!config.non_trap_conversions_enabled());
         assert!(!config.sign_extension_operators_enabled());
-        // Note: reference_types stays enabled in WasmEdge 0.16.1+ because GC requires it
-        assert!(config.reference_types_enabled());
+        assert!(!config.reference_types_enabled());
         assert!(!config.simd_enabled());
         assert!(!config.relax_simd_enabled());
         assert!(!config.extended_const_enabled());
@@ -1084,9 +1091,9 @@ mod tests {
         assert!(config.function_references_enabled());
         assert!(config.reference_types_enabled());
 
+        // Disabling it leaves reference_types enabled.
         config.function_references(false);
-        // Note: function_references is enabled by default in WasmEdge 0.16.1+
-        assert!(config.function_references_enabled());
+        assert!(!config.function_references_enabled());
         assert!(config.reference_types_enabled());
 
         // check gc
@@ -1270,18 +1277,17 @@ mod tests {
             // check new settings
             assert!(config.multi_memories_enabled());
             assert!(config.annotations_enabled());
-            assert!(!config.bulk_memory_operations_enabled());
-            assert!(config.exception_handling_enabled());
-            // Note: function_references is enabled by default in WasmEdge 0.16.1+
-            assert!(config.function_references_enabled());
+            // exception_handling(true) turned bulk_memory_operations back on, and then
+            // reference_types(false) turned off what depends on it
+            assert!(config.bulk_memory_operations_enabled());
+            assert!(!config.exception_handling_enabled());
+            assert!(!config.function_references_enabled());
             assert!(config.memory64_enabled());
-            // Note: reference_types stays enabled in WasmEdge 0.16.1+ because GC requires it
-            assert!(config.reference_types_enabled());
+            assert!(!config.reference_types_enabled());
             assert!(!config.simd_enabled());
             assert!(config.tail_call_enabled());
             assert!(config.threads_enabled());
-            // Note: gc is enabled by default in WasmEdge 0.16.1+
-            assert!(config.gc_enabled());
+            assert!(!config.gc_enabled());
             assert!(config.is_cost_measuring());
             #[cfg(feature = "aot")]
             assert!(config.dump_ir_enabled());

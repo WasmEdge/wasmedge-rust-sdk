@@ -420,7 +420,6 @@ mod tests {
         let mut config = Config::create()?;
         // enable options
         config.tail_call(true);
-        config.annotations(true);
         config.memory64(true);
         config.threads(true);
         config.exception_handling(true);

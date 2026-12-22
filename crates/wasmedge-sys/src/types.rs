@@ -289,14 +289,14 @@ impl WasmValue {
     /// * `val` - The source `i128` value.
     pub fn from_v128(val: i128) -> Self {
         Self {
-            ctx: unsafe { ffi::WasmEdge_ValueGenV128(val) },
+            ctx: unsafe { ffi::WasmEdge_ValueGenV128(to_c_i128(val)) },
             ty: ValType::V128,
         }
     }
 
     /// Generates a `v128` value from a [WasmValue].
     pub fn to_v128(&self) -> i128 {
-        unsafe { ffi::WasmEdge_ValueGetV128(self.ctx) }
+        from_c_i128(unsafe { ffi::WasmEdge_ValueGetV128(self.ctx) })
     }
 
     /// Checks if a [WasmValue] is NullRef or not.
@@ -306,7 +306,7 @@ impl WasmValue {
 
     /// Creates a [WasmValue] from a [FuncRef].
     ///
-    /// Notice that the [WasmValue]s generated from [FuncRef]s are only meaningful when the `bulk_memory_operations` or `reference_types` option is enabled in the [Config](crate::Config).
+    /// Notice that the [WasmValue]s generated from [FuncRef]s are only meaningful when the `reference_types` option is enabled in the [Config](crate::Config).
     ///
     /// # Argument
     ///
@@ -320,20 +320,22 @@ impl WasmValue {
 
     /// Returns the FuncRef(crate::FuncRef).
     ///
-    /// If the [WasmValue] is a `NullRef`, then `None` is returned.
+    /// If the [WasmValue] is a `NullRef` or not a function reference, then `None` is returned.
     pub fn func_ref(&self) -> Option<FuncRef<&Self>> {
+        // the C API looks at the payload only, and that of a V128 can be any bits
+        if self.ty != ValType::FuncRef {
+            return None;
+        }
         unsafe {
-            match ffi::WasmEdge_ValueIsNullRef(self.ctx) {
-                true => None,
-                false => {
-                    let ctx = ffi::WasmEdge_ValueGetFuncRef(self.ctx);
-                    let f = Function::from_raw(ctx as _);
-                    Some(FuncRef::create_from_ref(
-                        std::mem::ManuallyDrop::new(f),
-                        self,
-                    ))
-                }
+            let ctx = ffi::WasmEdge_ValueGetFuncRef(self.ctx);
+            if ctx.is_null() {
+                return None;
             }
+            let f = Function::from_raw(ctx as _);
+            Some(FuncRef::create_from_ref(
+                std::mem::ManuallyDrop::new(f),
+                self,
+            ))
         }
     }
 
@@ -367,17 +369,12 @@ impl WasmValue {
 
     /// Returns the reference to an external object.
     ///
-    /// If the [WasmValue] is a `NullRef`, then `None` is returned.
+    /// If the [WasmValue] is a `NullRef` or not an external reference, then `None` is returned.
     pub fn extern_ref<T>(&self) -> Option<&T> {
         unsafe {
-            match ffi::WasmEdge_ValueIsNullRef(self.ctx) {
-                true => None,
-                false => {
-                    let ptr = ffi::WasmEdge_ValueGetExternRef(self.ctx);
-                    let x = ptr as *mut T;
-                    Some(&*x)
-                }
-            }
+            ffi::WasmEdge_ValueGetExternRef(self.ctx)
+                .cast::<T>()
+                .as_ref()
         }
     }
 }
@@ -441,15 +438,30 @@ impl From<ValType> for ffi::WasmEdge_ValType {
     }
 }
 
+// The C API's 128-bit integer is the native one or, as on 64-bit Windows, a struct of the two halves
+// with the low one first. On a little-endian target, both have the bytes of an `i128`. s390x, the
+// big-endian target of WasmEdge, has the native one.
+#[allow(clippy::useless_transmute)]
+fn to_c_i128(val: i128) -> ffi::int128_t {
+    unsafe { std::mem::transmute::<i128, ffi::int128_t>(val) }
+}
+
+#[allow(clippy::useless_transmute)]
+fn from_c_i128(val: ffi::int128_t) -> i128 {
+    unsafe { std::mem::transmute::<ffi::int128_t, i128>(val) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{CallingFrame, Instance};
     #[cfg(unix)]
     use crate::{Table, TableType};
     use std::{
         sync::{Arc, Mutex},
         thread,
     };
+    use wasmedge_types::error::CoreError;
     #[cfg(unix)]
     use wasmedge_types::RefType;
 
@@ -488,6 +500,46 @@ mod tests {
         let val1 = WasmValue::from_i32(1314);
         let val2 = WasmValue::from_i32(1314);
         assert_eq!(val1.to_i32(), val2.to_i32());
+    }
+
+    #[test]
+    fn test_types_value_references() {
+        fn noop(
+            _: &mut (),
+            _: &mut Instance,
+            _: &mut CallingFrame,
+            _: Vec<WasmValue>,
+        ) -> Result<Vec<WasmValue>, CoreError> {
+            Ok(vec![])
+        }
+        let ty = wasmedge_types::FuncType::new(vec![], vec![]);
+        let mut data = ();
+        let func = unsafe { Function::create_sync_func(&ty, noop, &mut data, 0) }.unwrap();
+        let mut obj = 7;
+
+        let val = WasmValue::from_func_ref(&func);
+        assert!(val.func_ref().is_some());
+        assert_eq!(val.extern_ref::<i32>(), None);
+        let val = WasmValue::from_extern_ref(&mut obj);
+        assert!(val.func_ref().is_none());
+        assert_eq!(val.extern_ref::<i32>(), Some(&7));
+
+        // the bits of a reference in a number do not make it one
+        let func_bits = WasmValue::from_func_ref(&func).to_v128();
+        let extern_bits = WasmValue::from_extern_ref(&mut obj).to_v128();
+        for val in [
+            WasmValue::null_extern_ref(),
+            WasmValue::from_i32(5),
+            WasmValue::from_i64(-1),
+            WasmValue::from_f32(1.5),
+            WasmValue::from_f64(1.5),
+            WasmValue::from_v128(i128::MIN),
+            WasmValue::from_v128(func_bits),
+            WasmValue::from_v128(extern_bits),
+        ] {
+            assert!(val.func_ref().is_none(), "{val:?}");
+            assert_eq!(val.extern_ref::<i32>(), None, "{val:?}");
+        }
     }
 
     #[test]

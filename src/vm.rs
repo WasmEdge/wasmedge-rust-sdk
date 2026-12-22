@@ -431,6 +431,40 @@ mod tests {
     }
 
     #[test]
+    fn test_vm_v128_lanes() {
+        // the lanes tell the halves apart, which a round trip through the host cannot
+        let wasm_bytes = wat2wasm(
+            br#"(module
+            (func (export "low") (param v128) (result i64) (i64x2.extract_lane 0 (local.get 0)))
+            (func (export "high") (param v128) (result i64) (i64x2.extract_lane 1 (local.get 0)))
+            (func (export "same") (param v128) (result v128) (local.get 0)))"#,
+        )
+        .unwrap();
+        let mut vm =
+            Vm::new(Store::new(None, HashMap::<String, &mut dyn SyncInst>::new()).unwrap());
+        vm.register_module(None, Module::from_bytes(None, wasm_bytes).unwrap())
+            .unwrap();
+        for val in [
+            0x0011_2233_4455_6677_8899_aabb_ccdd_eeff_i128,
+            -2,
+            i128::MIN,
+        ] {
+            assert_eq!(
+                vm.run_func(None, "low", params!(val)).unwrap()[0].to_i64(),
+                val as i64
+            );
+            assert_eq!(
+                vm.run_func(None, "high", params!(val)).unwrap()[0].to_i64(),
+                (val >> 64) as i64
+            );
+            assert_eq!(
+                vm.run_func(None, "same", params!(val)).unwrap()[0].to_v128(),
+                val
+            );
+        }
+    }
+
+    #[test]
     fn test_vm_run_func_in_named_module_instance() {
         // create a Vm context
         let mut vm =

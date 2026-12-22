@@ -442,7 +442,7 @@ pub struct CommonConfigOptions {
 impl CommonConfigOptions {
     /// Creates a new instance of [CommonConfigOptions].
     ///
-    /// The default options match the default proposal set of WasmEdge 0.18.2, which enables all
+    /// The default options match the default proposal set of WasmEdge 0.19.0, which enables all
     /// the proposals of the WebAssembly 3.0 standard:
     /// * mutable_globals: true,
     /// * non_trap_conversions: true,
@@ -846,7 +846,7 @@ impl CommonConfigOptions {
 impl Default for CommonConfigOptions {
     /// Creates a new default instance of [CommonConfigOptions].
     ///
-    /// The default options match the default proposal set of WasmEdge 0.18.2, which enables all
+    /// The default options match the default proposal set of WasmEdge 0.19.0, which enables all
     /// the proposals of the WebAssembly 3.0 standard:
     /// * mutable_globals: true,
     /// * non_trap_conversions: true,
@@ -1128,14 +1128,14 @@ impl StatisticsConfigOptions {
 mod proposal_tests {
     use super::*;
 
-    /// The default configuration must match the default proposal set of WasmEdge 0.18.2.
+    /// The default configuration must match the default proposal set of WasmEdge 0.19.0.
     #[test]
     fn test_config_defaults_match_runtime() {
         let config = ConfigBuilder::new(CommonConfigOptions::default())
             .build()
             .unwrap();
 
-        // enabled by default in WasmEdge 0.18.2
+        // enabled by default in WasmEdge 0.19.0
         assert!(config.mutable_globals_enabled());
         assert!(config.non_trap_conversions_enabled());
         assert!(config.sign_extension_operators_enabled());
@@ -1152,7 +1152,7 @@ mod proposal_tests {
         assert!(config.exception_handling_enabled());
         assert!(config.memory64_enabled());
 
-        // disabled by default in WasmEdge 0.18.2
+        // disabled by default in WasmEdge 0.19.0
         assert!(!config.threads_enabled());
         assert!(!config.annotations_enabled());
         assert!(!config.component_model_enabled());
@@ -1341,7 +1341,7 @@ mod proposal_tests {
         assert!(!config.gc_enabled());
         assert!(!config.memory64_enabled());
 
-        // WASM 3.0: matches the WasmEdge 0.18.2 defaults
+        // WASM 3.0: matches the WasmEdge 0.19.0 defaults
         let config =
             ConfigBuilder::new(CommonConfigOptions::from_wasm_standard(WasmStandard::Wasm3))
                 .build()

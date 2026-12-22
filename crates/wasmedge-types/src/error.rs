@@ -350,6 +350,14 @@ pub enum CoreCommonError {
     AOTNotImpl,
     #[error("Lazy JIT compilation failure")]
     LazyCompilationError,
+    #[error("coredump malformed")]
+    CoredumpMalformed,
+    #[error("coredump mismatch")]
+    CoredumpMismatch,
+    #[error("coredump state unsupported")]
+    CoredumpUnsupported,
+    #[error("coredump allocation failed")]
+    CoredumpAllocationFailed,
 }
 
 #[allow(non_upper_case_globals)]
@@ -417,8 +425,6 @@ pub enum CoreLoadError {
     IllegalGrammar,
     #[error("shared memory must have maximum")]
     SharedMemoryNoMax,
-    #[error("intrinsics table not found")]
-    IntrinsicsTableNotFound,
     #[error("malformed table")]
     MalformedTable,
     #[error("malformed memop flags")]
@@ -429,6 +435,90 @@ pub enum CoreLoadError {
     MalformedCatchFlags,
     #[error("malformed cast flags")]
     MalformedCastFlags,
+
+    // The WebAssembly text format, which the experimental WAT loader reads
+    #[error("illegal character")]
+    WatIllegalCharacter,
+    #[error("illegal control character")]
+    WatIllegalControlChar,
+    #[error("illegal escape")]
+    WatIllegalEscape,
+    #[error("malformed UTF-8 codepoint")]
+    WatMalformedCodepoint,
+    #[error("unexpected token")]
+    WatUnexpectedToken,
+    #[error("unknown operator")]
+    WatUnknownOperator,
+    #[error("unexpected end of input")]
+    WatUnexpectedEnd,
+    #[error("unclosed string")]
+    WatUnclosedString,
+    #[error("unclosed comment")]
+    WatUnclosedComment,
+    #[error("unclosed annotation")]
+    WatUnclosedAnnotation,
+    #[error("empty annotation id")]
+    WatEmptyAnnotationId,
+    #[error("empty identifier")]
+    WatEmptyIdentifier,
+    #[error("malformed number literal")]
+    WatMalformedNumber,
+    #[error("constant out of range")]
+    WatConstantOutOfRange,
+    #[error("i32 constant out of range")]
+    WatI32ConstOutOfRange,
+    #[error("i32 constant")]
+    WatI32Constant,
+    #[error("i8 constant out of range")]
+    WatI8ConstOutOfRange,
+    #[error("alignment")]
+    WatAlignmentPow2,
+    #[error("wrong number of lane indices")]
+    WatWrongLaneIndexCount,
+    #[error("wrong number of lane literals")]
+    WatWrongLaneCount,
+    #[error("duplicate identifier")]
+    WatDuplicateId,
+    #[error("duplicate func")]
+    WatDuplicateFunc,
+    #[error("duplicate table")]
+    WatDuplicateTable,
+    #[error("duplicate memory")]
+    WatDuplicateMemory,
+    #[error("duplicate global")]
+    WatDuplicateGlobal,
+    #[error("duplicate elem segment")]
+    WatDuplicateElem,
+    #[error("duplicate data segment")]
+    WatDuplicateData,
+    #[error("duplicate local")]
+    WatDuplicateLocal,
+    #[error("duplicate field")]
+    WatDuplicateField,
+    #[error("unknown identifier")]
+    WatUnknownId,
+    #[error("unknown label")]
+    WatUnknownLabel,
+    #[error("unknown type")]
+    WatUnknownType,
+    #[error("import after function")]
+    WatImportAfterFunc,
+    #[error("import after table")]
+    WatImportAfterTable,
+    #[error("import after memory")]
+    WatImportAfterMemory,
+    #[error("import after global")]
+    WatImportAfterGlobal,
+    #[error("import after tag")]
+    WatImportAfterTag,
+    #[error("multiple start sections")]
+    WatMultipleStart,
+    #[error("result before parameter")]
+    WatResultBeforeParam,
+    #[error("mismatching label")]
+    WatMismatchingLabel,
+    #[error("inline function type")]
+    WatInlineFuncType,
 }
 
 #[allow(non_upper_case_globals)]
@@ -530,6 +620,12 @@ pub enum CoreValidationError {
     InvalidTableSize64,
     #[error("offset out of range")]
     InvalidOffset,
+    #[error("forward use of type")]
+    InvalidForwardTypeUse,
+    #[error("too many tables")]
+    TooManyTables,
+    #[error("too many memories")]
+    TooManyMemories,
 }
 
 #[allow(non_upper_case_globals)]
@@ -564,8 +660,6 @@ pub enum CoreExecutionError {
     WrongInstanceAddress,
     #[error("wrong instance index")]
     WrongInstanceIndex,
-    #[error("instruction type mismatch")]
-    InstrTypeMismatch,
     #[error("function signature mismatch")]
     FuncSigMismatch,
     #[error("integer divide by zero")]
@@ -639,16 +733,8 @@ pub enum CoreComponentError {
     ComponentMalformedInstance,
     #[error("malformed defined type")]
     ComponentMalformedDefinedType,
-    #[error("malformed module type")]
-    MalformedModuleType,
-    #[error("malformed record type")]
-    MalformedRecordType,
     #[error("malformed variant type")]
     ComponentMalformedVariantType,
-    #[error("malformed tuple type")]
-    MalformedTupleType,
-    #[error("malformed flags type")]
-    MalformedFlagsType,
     #[error("malformed canonical")]
     ComponentMalformedCanonical,
     #[error("unknown canonical option")]
@@ -663,7 +749,7 @@ pub enum CoreComponentError {
     ComponentNonZeroReservedByte,
     #[error("duplicate 'implements' option in name")]
     ComponentDuplicateImplements,
-    #[error("duplicate 'versionsuffix' option in name")]
+    #[error("duplicate 'version-suffix' option in name")]
     ComponentDuplicateVersionSuffix,
     #[error("duplicate 'external-id' option in name")]
     ComponentDuplicateExternalId,
