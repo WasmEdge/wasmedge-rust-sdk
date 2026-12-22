@@ -423,8 +423,6 @@ pub enum CoreLoadError {
     EndOpCodeExpected,
     #[error("invalid wasm grammar")]
     IllegalGrammar,
-    #[error("shared memory must have maximum")]
-    SharedMemoryNoMax,
     #[error("malformed table")]
     MalformedTable,
     #[error("malformed memop flags")]
@@ -584,6 +582,8 @@ pub enum CoreValidationError {
     InvalidLimit,
     #[error("memory size must be at most 65536 pages (4GiB)")]
     InvalidMemPages,
+    #[error("shared memory must have maximum")]
+    SharedMemoryNoMax,
     #[error("start function")]
     InvalidStartFunc,
     #[error("invalid lane index")]

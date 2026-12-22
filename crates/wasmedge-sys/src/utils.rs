@@ -221,9 +221,6 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ffi::WasmEdge_ErrCode_IllegalGrammar => Err(Box::new(WasmEdgeError::Core(
             CoreError::Load(CoreLoadError::IllegalGrammar),
         ))),
-        ffi::WasmEdge_ErrCode_SharedMemoryNoMax => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Load(CoreLoadError::SharedMemoryNoMax),
-        ))),
         ffi::WasmEdge_ErrCode_MalformedTable => Err(Box::new(WasmEdgeError::Core(
             CoreError::Load(CoreLoadError::MalformedTable),
         ))),
@@ -438,6 +435,9 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ))),
         ffi::WasmEdge_ErrCode_InvalidMemPages => Err(Box::new(WasmEdgeError::Core(
             CoreError::Validation(CoreValidationError::InvalidMemPages),
+        ))),
+        ffi::WasmEdge_ErrCode_SharedMemoryNoMax => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Validation(CoreValidationError::SharedMemoryNoMax),
         ))),
         ffi::WasmEdge_ErrCode_InvalidStartFunc => Err(Box::new(WasmEdgeError::Core(
             CoreError::Validation(CoreValidationError::InvalidStartFunc),
@@ -716,7 +716,6 @@ impl From<CoreError> for WasmEdge_Result {
                 CoreLoadError::IllegalOpCode => ffi::WasmEdge_ErrCode_IllegalOpCode,
                 CoreLoadError::EndOpCodeExpected => ffi::WasmEdge_ErrCode_EndOpCodeExpected,
                 CoreLoadError::IllegalGrammar => ffi::WasmEdge_ErrCode_IllegalGrammar,
-                CoreLoadError::SharedMemoryNoMax => ffi::WasmEdge_ErrCode_SharedMemoryNoMax,
                 CoreLoadError::MalformedTable => ffi::WasmEdge_ErrCode_MalformedTable,
                 CoreLoadError::MalformedMemoryOpFlags => {
                     ffi::WasmEdge_ErrCode_MalformedMemoryOpFlags
@@ -798,6 +797,7 @@ impl From<CoreError> for WasmEdge_Result {
                 CoreValidationError::MultiMemories => ffi::WasmEdge_ErrCode_MultiMemories,
                 CoreValidationError::InvalidLimit => ffi::WasmEdge_ErrCode_InvalidLimit,
                 CoreValidationError::InvalidMemPages => ffi::WasmEdge_ErrCode_InvalidMemPages,
+                CoreValidationError::SharedMemoryNoMax => ffi::WasmEdge_ErrCode_SharedMemoryNoMax,
                 CoreValidationError::InvalidStartFunc => ffi::WasmEdge_ErrCode_InvalidStartFunc,
                 CoreValidationError::InvalidLaneIdx => ffi::WasmEdge_ErrCode_InvalidLaneIdx,
                 CoreValidationError::InvalidUninitLocal => ffi::WasmEdge_ErrCode_InvalidUninitLocal,
@@ -1127,6 +1127,28 @@ mod tests {
             let result = WasmEdge_Result::from(err);
             assert_eq!(unsafe { WasmEdge_ResultGetCode(result) }, code, "{name}");
         }
+    }
+
+    #[test]
+    fn test_core_errors_have_the_phase_of_the_runtime() {
+        // the second byte of a code is its phase, and 0x10 marks the component model
+        let misplaced: Vec<_> = runtime_error_codes()
+            .into_iter()
+            .filter_map(|(name, code)| {
+                let err = core_error(code)?;
+                let phase = match err {
+                    CoreError::Common(_) => 0x00,
+                    CoreError::Load(_) => 0x01,
+                    CoreError::Validation(_) => 0x02,
+                    CoreError::Instantiation(_) => 0x03,
+                    CoreError::Execution(_) => 0x04,
+                    CoreError::Component(_) => 0x11,
+                    CoreError::UnknownError(_) => unreachable!(),
+                };
+                (phase != code >> 8).then(|| format!("{name} ({code:#06x}): {err:?}"))
+            })
+            .collect();
+        assert!(misplaced.is_empty(), "{misplaced:#?}");
     }
 
     #[test]
