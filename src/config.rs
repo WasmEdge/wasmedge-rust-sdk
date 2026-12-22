@@ -424,7 +424,7 @@ impl Config {
 ///
 ///    Also see [GC Proposal](https://github.com/WebAssembly/gc/blob/main/proposals/gc/Overview.md).
 ///
-///  - `Component` supports the WebAssembly component model. The support is experimental.
+///  - `Component` supports the WebAssembly component model. The support is experimental, and the C API of WasmEdge loads core modules only: loading a component fails even with the option on.
 ///
 ///    Also see [Component Model Proposal](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Explainer.md).
 ///
@@ -839,7 +839,8 @@ impl CommonConfigOptions {
 
     /// Enables or disables the Component option.
     ///
-    /// Notice that the WebAssembly component model support in WasmEdge is experimental.
+    /// Notice that the WebAssembly component model support in WasmEdge is experimental, and that its
+    /// C API loads core modules only: loading a component fails even with the option on.
     ///
     /// # Argument
     ///

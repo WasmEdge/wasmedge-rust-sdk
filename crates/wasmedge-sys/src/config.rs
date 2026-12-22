@@ -84,7 +84,7 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///
 ///       Also see [Function References Proposal](https://github.com/WebAssembly/function-references/blob/master/proposals/function-references/Overview.md).
 ///
-///     - `Component` supports the WebAssembly component model. The support is experimental.
+///     - `Component` supports the WebAssembly component model. The support is experimental, and the C API of WasmEdge loads core modules only: loading a component fails even with the option on.
 ///
 ///       Also see [Component Model Proposal](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Explainer.md).
 ///
@@ -745,7 +745,8 @@ impl Config {
 
     /// Enables or disables the Component option. By default, the option is disabled.
     ///
-    /// Notice that the WebAssembly component model support in WasmEdge is experimental.
+    /// Notice that the WebAssembly component model support in WasmEdge is experimental, and that its
+    /// C API loads core modules only: loading a component fails even with the option on.
     ///
     /// # Argument
     ///
