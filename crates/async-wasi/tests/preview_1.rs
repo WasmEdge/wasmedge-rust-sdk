@@ -130,6 +130,25 @@ fn path_rename_checks_the_descriptors() {
     assert_eq!(std::fs::read_to_string(dir.0.join("b")).unwrap(), "text");
 }
 
+#[test]
+fn fd_prestat_dir_name_takes_a_longer_buffer() {
+    let mut ctx = WasiCtx::new();
+    let _dir = HostDir::mount(&mut ctx, "prestat");
+    let mut mem = GuestMemory::new();
+    for (len, expected) in [
+        (0, Err(Errno::__WASI_ERRNO_NAMETOOLONG)),
+        (1, Ok(())),
+        (4, Ok(())),
+        (u32::MAX, Err(Errno::__WASI_ERRNO_FAULT)),
+    ] {
+        mem.write_data(WasmPtr::from(0), *b"xxxx").unwrap();
+        let result = fd_prestat_dir_name(&mut ctx, &mut mem, DIR, 0.into(), len);
+        assert_eq!(result, expected, "{len}");
+        let written = if result.is_ok() { b"/xxx" } else { b"xxxx" };
+        assert_eq!(mem.get_data::<[u8; 4]>(0.into()).unwrap(), written, "{len}");
+    }
+}
+
 const SOL_SOCKET: u32 = __wasi_sock_opt_level_t::__WASI_SOCK_OPT_LEVEL_SOL_SOCKET;
 const RCVTIMEO: u32 = __wasi_sock_opt_so_t::__WASI_SOCK_OPT_SO_RCVTIMEO;
 const SNDTIMEO: u32 = __wasi_sock_opt_so_t::__WASI_SOCK_OPT_SO_SNDTIMEO;
