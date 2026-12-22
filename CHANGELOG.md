@@ -2,6 +2,63 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.19.0] - 2026-12-23
+
+### ⛰️  Features
+
+- *(sys)* Add get_table_mut to write to an exported table
+- *(sys)* Create memories and tables with a size limit
+- *(sys)* [**breaking**] Upgrade to WasmEdge 0.19.0
+- *(types)* [**breaking**] Name the errors as WasmEdge 0.19.0 does
+- *(uncategorized)* Load WAT text with the experimental wat option
+- *(uncategorized)* Limit the size of tables, to 10000000 elements by default
+- *(uncategorized)* Add the wide arithmetic proposal
+- *(uncategorized)* [**breaking**] Turn proposals on and off together with the ones they depend on
+
+### 🐛 Bug Fixes
+
+- *(async-wasi)* Do not let the timeout of poll_oneoff overflow
+- *(async-wasi)* Report 0 for a file time before 1970
+- *(async-wasi)* Return an error when an in-memory file gets too large
+- *(async-wasi)* Do not remove the directory of the descriptor itself
+- *(async-wasi)* Check the length of the buffer in sock_getaddrinfo
+- *(async-wasi)* Accept a buffer longer than the name of a preopen
+- *(async-wasi)* Return an error for a rename to an unknown descriptor
+- *(async-wasi)* Keep a socket blocking when its timeout is set
+- *(async-wasi)* Take the microseconds of a socket timeout as such
+- *(async-wasi)* Report an elapsed clock in poll_oneoff
+- *(sys)* Return None from extern_ref for an object of the guest
+- *(sys)* Return an error for types that the SDK does not have
+- *(sys)* Return no values from a call that proc_exit ends
+- *(sys)* Return an error when WASI refuses a descriptor
+- *(sys)* Free the statistics once, after the last user
+- *(sys)* Do not free the name of a module in ImportModule::from_raw
+- *(sys)* Correct two function types of the async WASI module
+- *(types)* [**breaking**] Put SharedMemoryNoMax among the validation errors
+- *(uncategorized)* Accept colons in the path of a NNPreload string
+
+### 📚 Documentation
+
+- *(examples)* Drop openssl@3 from the GGML guide
+- *(examples)* Run the WASI-NN guides on WasmEdge 0.19.0
+- *(sys)* Say that init_wasi keeps the directories of an earlier call
+- *(sys)* Do not link to Compiler from Config
+- *(sys)* Say that is_null_ref is false for numbers since 0.19.0
+- *(uncategorized)* Say that O0 disables optimizations
+- *(uncategorized)* Say that a function reference must not outlive its instance
+- *(uncategorized)* Say that plug-ins of older releases are skipped
+- *(uncategorized)* Say that the C API loads no components
+- *(uncategorized)* Cover the other forms of a preopened directory
+- *(uncategorized)* Say that 0.19.0 moved SIMD and atomics in the cost table
+- *(uncategorized)* Say that NNPreload takes a host path
+- *(uncategorized)* Say that modules compiled before 0.19.0 now run interpreted
+- *(uncategorized)* Say that compile_from_bytes fails with annotations on since 0.19.0
+- *(uncategorized)* Say that calls into a missing official plug-in trap since 0.19.0
+
+### 🧪 Testing
+
+- *(uncategorized)* Port the compiler test of the SDK to the current API
+
 ## [0.18.2] - 2026-12-16
 
 ### ⛰️  Features
