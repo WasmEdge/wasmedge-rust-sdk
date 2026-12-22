@@ -23,7 +23,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut nn = PluginManager::load_plugin_wasi_nn()?;
     let mut wasi = WasiModule::create(
         Some(vec![guest, "default", prompt]),
-        Some(vec!["n_predict=8", "n_gpu_layers=0"]),
+        // The plug-in warns at every token if the context is smaller than its batch, 2048 by default.
+        Some(vec!["n_predict=8", "n_gpu_layers=0", "ctx_size=2048"]),
         None,
     )?;
     let imports = HashMap::from([

@@ -4,15 +4,15 @@ The [Rust host](wasi_nn_ggml.rs) loads the WASI-NN plugin, registers a GGUF mode
 
 ## Prepare the plugin and fixtures
 
-Start from the SDK repository root with a dynamically linked WasmEdge 0.18.2 installation. Set `WASMEDGE_DIR` to its installation prefix. On macOS, add its `lib` directory to `DYLD_LIBRARY_PATH`. On Linux, add its `lib64` or `lib` directory to `LD_LIBRARY_PATH`.
+Start from the SDK repository root with a dynamically linked WasmEdge 0.19.0 installation. Set `WASMEDGE_DIR` to its installation prefix. On macOS, add its `lib` directory to `DYLD_LIBRARY_PATH`. On Linux, add its `lib64` or `lib` directory to `LD_LIBRARY_PATH`.
 
-The following commands download the matching plugin for Apple Silicon. For 64-bit glibc Linux, set `platform` to `manylinux_2_28_x86_64` or `manylinux_2_28_aarch64`. The macOS plugin also requires Homebrew `openssl@3`. [WasmEdge 0.18.2 release assets](https://github.com/WasmEdge/WasmEdge/releases/tag/0.18.2)
+The following commands download the matching plugin for Apple Silicon. For 64-bit glibc Linux, set `platform` to `manylinux_2_28_x86_64` or `manylinux_2_28_aarch64`. The macOS plugin also requires Homebrew `openssl@3`. [WasmEdge 0.19.0 release assets](https://github.com/WasmEdge/WasmEdge/releases/tag/0.19.0)
 
 ```sh
 platform=darwin_arm64
 fixtures=$(mktemp -d)
 mkdir "$fixtures/plugin"
-curl -fL "https://github.com/WasmEdge/WasmEdge/releases/download/0.18.2/WasmEdge-plugin-wasi_nn-ggml-0.18.2-$platform.tar.gz" -o "$fixtures/plugin.tar.gz"
+curl -fL "https://github.com/WasmEdge/WasmEdge/releases/download/0.19.0/WasmEdge-plugin-wasi_nn-ggml-0.19.0-$platform.tar.gz" -o "$fixtures/plugin.tar.gz"
 tar -xzf "$fixtures/plugin.tar.gz" -C "$fixtures/plugin"
 export WASMEDGE_PLUGIN_PATH="$fixtures/plugin"
 
