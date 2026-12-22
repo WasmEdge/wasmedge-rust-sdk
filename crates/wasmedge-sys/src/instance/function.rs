@@ -2,6 +2,7 @@
 
 use crate::{
     ffi::{self},
+    utils::list,
     CallingFrame, Instance, WasmEdgeResult, WasmValue,
 };
 use core::ffi::c_void;
@@ -283,12 +284,16 @@ impl FuncTypeOwn {
             .map(|x| x.into())
             .collect::<Vec<ffi::WasmEdge_ValType>>();
 
+        let param_len =
+            u32::try_from(param_tys.len()).map_err(|_| WasmEdgeError::FuncTypeCreate)?;
+        let ret_len = u32::try_from(ret_tys.len()).map_err(|_| WasmEdgeError::FuncTypeCreate)?;
+
         let ctx = unsafe {
             ffi::WasmEdge_FunctionTypeCreate(
                 param_tys.as_ptr() as *const _,
-                param_tys.len() as u32,
+                param_len,
                 ret_tys.as_ptr() as *const _,
-                ret_tys.len() as u32,
+                ret_len,
             )
         };
         match ctx.is_null() {
@@ -314,11 +319,11 @@ impl FuncTypeOwn {
     /// Returns an Iterator of the arguments of a [Function].
     pub(crate) fn params_type_iter(&self) -> impl Iterator<Item = ValType> {
         let len = self.params_len();
-        let mut types = Vec::with_capacity(len as usize);
-        unsafe {
-            ffi::WasmEdge_FunctionTypeGetParameters(self.inner.0, types.as_mut_ptr(), len);
-            types.set_len(len as usize);
-        }
+        let types = unsafe {
+            list(len, |ptr, len| {
+                ffi::WasmEdge_FunctionTypeGetParameters(self.inner.0, ptr, len)
+            })
+        };
 
         types.into_iter().map(Into::into)
     }
@@ -331,11 +336,11 @@ impl FuncTypeOwn {
     /// Returns an Iterator of the return types of a [Function].
     pub(crate) fn returns_type_iter(&self) -> impl Iterator<Item = ValType> {
         let len = self.returns_len();
-        let mut types = Vec::with_capacity(len as usize);
-        unsafe {
-            ffi::WasmEdge_FunctionTypeGetReturns(self.inner.0, types.as_mut_ptr(), len);
-            types.set_len(len as usize);
-        }
+        let types = unsafe {
+            list(len, |ptr, len| {
+                ffi::WasmEdge_FunctionTypeGetReturns(self.inner.0, ptr, len)
+            })
+        };
 
         types.into_iter().map(Into::into)
     }
@@ -448,7 +453,7 @@ mod tests {
             _s: vec!["macos", "linux", "windows"],
         };
 
-        fn real_add<T: core::fmt::Debug>(
+        fn real_add(
             _host_data: &mut Data<i32, &str>,
             _inst: &mut Instance,
             _frame: &mut CallingFrame,
@@ -485,12 +490,7 @@ mod tests {
         let func_ty = FuncType::new(vec![ValType::I32; 2], vec![ValType::I32]);
         // create a host function
         let result = unsafe {
-            Function::create_sync_func(
-                &func_ty,
-                real_add::<Data<i32, &str>>,
-                import_module.get_host_data_mut(),
-                0,
-            )
+            Function::create_sync_func(&func_ty, real_add, import_module.get_host_data_mut(), 0)
         };
         assert!(result.is_ok());
         let host_func = result.unwrap();
@@ -508,7 +508,7 @@ mod tests {
         assert_eq!(ty.returns_len(), 1);
         assert_eq!(ty.returns(), &[ValType::I32]);
 
-        import_module.add_func("add", host_func);
+        import_module.add_func("add", host_func).unwrap();
 
         // run this function
         let result = Executor::create(None, None);

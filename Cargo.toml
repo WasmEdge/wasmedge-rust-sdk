@@ -8,24 +8,19 @@ license = "Apache-2.0"
 name = "wasmedge-sdk"
 readme = "README.md"
 repository = "https://github.com/WasmEdge/wasmedge-rust-sdk"
-version = "0.17.1"
+version = "0.18.2"
 
 [dependencies]
-anyhow = "1.0"
-cfg-if.workspace = true
-num-derive = "0.3"
-num-traits = "0.2"
-thiserror = "1.0.30"
 wasmedge-macro.workspace = true
-wasmedge-sys = { path = "crates/wasmedge-sys", version = "0.21.0", default-features = false }
+wasmedge-sys = { path = "crates/wasmedge-sys", version = "0.22.0", default-features = false }
 wasmedge-types.workspace = true
 
 [workspace.dependencies]
-async-wasi = { path = "crates/async-wasi", version = "0.2.2" }
-cfg-if = "1.0.0"
+async-wasi = { path = "crates/async-wasi", version = "0.3.0" }
+bytemuck = "1.25"
 parking_lot = "0.12.1"
 wasmedge-macro = { path = "crates/wasmedge-macro", version = "0.6" }
-wasmedge-types = { path = "crates/wasmedge-types", version = "0.6.1" }
+wasmedge-types = { path = "crates/wasmedge-types", version = "0.7.0" }
 wat = "1.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -41,9 +36,11 @@ standalone = ["wasmedge-sys/standalone"]
 static = ["wasmedge-sys/static"]
 wasi_crypto = ["wasmedge-sys/wasi_crypto"]
 wasi_nn = ["wasmedge-sys/wasi_nn"]
+# Deprecated: WasmEdge 0.18 removed the wasmedge_process plug-in.
 wasmedge_process = ["wasmedge-sys/wasmedge_process"]
 
 [dev-dependencies]
+anyhow = "1.0"
 tempfile = "3"
 tokio = { version = "1", features = ["full"] }
 
@@ -70,6 +67,68 @@ required-features = ["wasi_nn"]
 [[example]]
 name = "wasi_nn_image"
 required-features = ["wasi_nn"]
+
+# Examples of the low-level wasmedge-sys API
+
+[[example]]
+name = "async_host_func"
+path = "examples/wasmedge-sys/async_host_func.rs"
+required-features = ["async"]
+
+[[example]]
+name = "async_run_func"
+path = "examples/wasmedge-sys/async_run_func.rs"
+required-features = ["async"]
+
+[[example]]
+name = "async_run_registered_func"
+path = "examples/wasmedge-sys/async_run_registered_func.rs"
+required-features = ["async"]
+
+[[example]]
+name = "context_data_to_host_func"
+path = "examples/wasmedge-sys/context_data_to_host_func.rs"
+
+[[example]]
+name = "executor_register_active_module"
+path = "examples/wasmedge-sys/executor_register_active_module.rs"
+
+[[example]]
+name = "executor_register_named_module"
+path = "examples/wasmedge-sys/executor_register_named_module.rs"
+
+[[example]]
+name = "fibonacci"
+path = "examples/wasmedge-sys/fibonacci.rs"
+
+[[example]]
+name = "func_call_across_different_modes"
+path = "examples/wasmedge-sys/func_call_across_different_modes.rs"
+required-features = ["aot"]
+
+[[example]]
+name = "hostfunc"
+path = "examples/wasmedge-sys/hostfunc.rs"
+
+[[example]]
+name = "hostfunc2"
+path = "examples/wasmedge-sys/hostfunc2.rs"
+
+[[example]]
+name = "mdbook_example_module_instance"
+path = "examples/wasmedge-sys/mdbook_example_module_instance.rs"
+
+[[example]]
+name = "store_get_named_module"
+path = "examples/wasmedge-sys/store_get_named_module.rs"
+
+[[example]]
+name = "table_and_funcref"
+path = "examples/wasmedge-sys/table_and_funcref.rs"
+
+[[example]]
+name = "threads"
+path = "examples/wasmedge-sys/threads.rs"
 
 [package.metadata.docs.rs]
 features = ["aot", "wasi_crypto", "wasi_nn", "wasmedge_process", "ffi"]

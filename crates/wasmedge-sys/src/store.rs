@@ -7,6 +7,7 @@ use crate::{
         InnerRef,
     },
     types::WasmEdgeString,
+    utils::list,
     WasmEdgeResult,
 };
 
@@ -43,14 +44,10 @@ impl Store {
         let len_mod_names = self.module_len();
         match len_mod_names > 0 {
             true => {
-                let mut mod_names = Vec::with_capacity(len_mod_names as usize);
-                unsafe {
-                    ffi::WasmEdge_StoreListModule(
-                        self.inner.0,
-                        mod_names.as_mut_ptr(),
-                        len_mod_names,
-                    );
-                    mod_names.set_len(len_mod_names as usize);
+                let mod_names = unsafe {
+                    list(len_mod_names, |ptr, len| {
+                        ffi::WasmEdge_StoreListModule(self.inner.0, ptr, len)
+                    })
                 };
 
                 let names = mod_names

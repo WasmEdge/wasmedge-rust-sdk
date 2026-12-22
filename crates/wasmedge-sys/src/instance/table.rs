@@ -47,7 +47,7 @@ impl Table {
         }
     }
 
-    /// Returns the [TableType] of the [Table].
+    /// Returns the [TableType](wasmedge_types::TableType) of the [Table].
     ///
     /// # Error
     ///
@@ -68,18 +68,18 @@ impl Table {
     ///
     /// # Arguments
     ///
-    /// - `idx` specifies the position in the [Table], at which the [WasmValue](crate::WasmValue) is returned.
+    /// - `idx` specifies the position in the [Table], at which the [WasmValue] is returned.
     ///
     /// # Error
     ///
     /// If fail to get the data, then an error is returned.
-    pub fn get_data(&self, idx: u32) -> WasmEdgeResult<WasmValue> {
+    pub fn get_data(&self, idx: u64) -> WasmEdgeResult<WasmValue> {
         let raw_val = unsafe {
             let mut data = ffi::WasmEdge_ValueGenI32(0);
             check(ffi::WasmEdge_TableInstanceGetData(
                 self.inner.0,
                 &mut data as *mut _,
-                idx.into(),
+                idx,
             ))?;
             data
         };
@@ -97,20 +97,20 @@ impl Table {
     /// # Error
     ///
     /// If fail to set data, then an error is returned.
-    pub fn set_data(&mut self, data: WasmValue, idx: u32) -> WasmEdgeResult<()> {
+    pub fn set_data(&mut self, data: WasmValue, idx: u64) -> WasmEdgeResult<()> {
         unsafe {
             check(ffi::WasmEdge_TableInstanceSetData(
                 self.inner.0,
                 data.as_raw(),
-                idx.into(),
+                idx,
             ))
         }
     }
 
     /// Returns the capacity of the [Table].
     ///
-    pub fn capacity(&self) -> usize {
-        unsafe { ffi::WasmEdge_TableInstanceGetSize(self.inner.0) as usize }
+    pub fn capacity(&self) -> u64 {
+        unsafe { ffi::WasmEdge_TableInstanceGetSize(self.inner.0) }
     }
 
     /// Increases the capacity of the [Table].
@@ -124,8 +124,8 @@ impl Table {
     /// # Error
     ///
     /// If fail to increase the size of the [Table], then an error is returned.
-    pub fn grow(&mut self, size: u32) -> WasmEdgeResult<()> {
-        unsafe { check(ffi::WasmEdge_TableInstanceGrow(self.inner.0, size.into())) }
+    pub fn grow(&mut self, size: u64) -> WasmEdgeResult<()> {
+        unsafe { check(ffi::WasmEdge_TableInstanceGrow(self.inner.0, size)) }
     }
 
     /// # Safety
@@ -178,6 +178,8 @@ impl TableType {
     ///
     /// * `max` - The maximum size of the table to be created.
     ///
+    /// * `is_64bit` - Whether the table is indexed by `i64`.
+    ///
     /// # Error
     ///
     /// If fail to create a [TableType], then an error is returned.
@@ -185,14 +187,19 @@ impl TableType {
     /// # Example
     ///
     /// ```ignore
-    /// let ty = TableType::create(WasmRefType::FuncRef, 10, Some(20)).expect("fail to create a TableType");
+    /// let ty = TableType::create(WasmRefType::FuncRef, 10, Some(20), false).expect("fail to create a TableType");
     /// ```
     ///
-    pub(crate) fn create(elem_ty: RefType, min: u32, max: Option<u32>) -> WasmEdgeResult<Self> {
+    pub(crate) fn create(
+        elem_ty: RefType,
+        min: u64,
+        max: Option<u64>,
+        is_64bit: bool,
+    ) -> WasmEdgeResult<Self> {
         let ty: ValType = elem_ty.into();
         // WasmEdge_TableTypeCreate borrows the limit (declared `const` in
         // the 0.17.0 C API), so the caller owns and must delete the context.
-        let limit_ctx = WasmEdgeLimit::new(min, max, false).to_context();
+        let limit_ctx = WasmEdgeLimit::new(min, max, false, is_64bit).to_context();
         let ctx = unsafe { ffi::WasmEdge_TableTypeCreate(ty.into(), limit_ctx) };
         unsafe { ffi::WasmEdge_LimitDelete(limit_ctx) };
         if ctx.is_null() {
@@ -211,30 +218,39 @@ impl TableType {
         ty.into()
     }
 
-    /// Returns the initial size of the [Table].
-    pub(crate) fn min(&self) -> u32 {
+    fn limit(&self) -> WasmEdgeLimit {
         let limit = unsafe { ffi::WasmEdge_TableTypeGetLimit(self.inner.0) };
-        let limit = WasmEdgeLimit::from_context(limit);
-        limit.min()
+        WasmEdgeLimit::from_context(limit)
+    }
+
+    /// Returns the initial size of the [Table].
+    #[cfg(test)]
+    pub(crate) fn min(&self) -> u64 {
+        self.limit().min()
     }
 
     /// Returns the maximum size of the [Table].
-    pub(crate) fn max(&self) -> Option<u32> {
-        let limit = unsafe { ffi::WasmEdge_TableTypeGetLimit(self.inner.0) };
-        let limit = WasmEdgeLimit::from_context(limit);
-        limit.max()
+    #[cfg(test)]
+    pub(crate) fn max(&self) -> Option<u64> {
+        self.limit().max()
+    }
+
+    /// Returns whether the [Table] is indexed by `i64`.
+    #[cfg(test)]
+    pub(crate) fn is_64bit(&self) -> bool {
+        self.limit().is_64bit()
     }
 }
 impl From<wasmedge_types::TableType> for TableType {
     fn from(ty: wasmedge_types::TableType) -> Self {
-        TableType::create(ty.elem_ty(), ty.minimum(), ty.maximum()).expect(
+        TableType::create(ty.elem_ty(), ty.minimum(), ty.maximum(), ty.is_64bit()).expect(
             "[wasmedge] Failed to convert wasmedge_types::TableType into wasmedge_sys::TableType.",
         )
     }
 }
 impl From<&TableType> for wasmedge_types::TableType {
     fn from(ty: &TableType) -> Self {
-        wasmedge_types::TableType::new(ty.elem_ty(), ty.min(), ty.max())
+        ty.limit().table_type(ty.elem_ty())
     }
 }
 
@@ -257,7 +273,7 @@ mod tests {
     #[allow(clippy::assertions_on_result_states)]
     fn test_table_type() {
         // create a TableType instance
-        let result = TableType::create(RefType::FuncRef, 10, Some(20));
+        let result = TableType::create(RefType::FuncRef, 10, Some(20), false);
         assert!(result.is_ok());
         let ty = result.unwrap();
         assert!(!ty.inner.0.is_null());
@@ -267,6 +283,18 @@ mod tests {
         // check limit
         assert_eq!(ty.min(), 10);
         assert_eq!(ty.max(), Some(20));
+        assert!(!ty.is_64bit());
+
+        // a 64-bit table, whose limits go past u32
+        let max = u64::from(u32::MAX) + 1;
+        let ty = TableType::create(RefType::ExternRef, 1, Some(max), true).unwrap();
+        assert_eq!(ty.max(), Some(max));
+        assert!(ty.is_64bit());
+        let ty = wasmedge_types::TableType::from(&ty);
+        assert_eq!(
+            ty,
+            wasmedge_types::TableType::new_64bit(RefType::ExternRef, 1, Some(max))
+        );
     }
 
     #[test]
@@ -331,7 +359,7 @@ mod tests {
         assert_eq!(value.ty(), ValType::FuncRef);
 
         // call set_data to store a function reference at the given index of the table instance
-        let result = table.set_data(WasmValue::from_func_ref((&host_func).into()), 3);
+        let result = table.set_data(WasmValue::from_func_ref(&host_func), 3);
         assert!(result.is_ok());
         // call get_data to recover the function reference from the value at the given index of the table instance
         let result = table.get_data(3);
@@ -349,6 +377,12 @@ mod tests {
         assert_eq!(func_ty.args(), &[ValType::I32, ValType::I32]);
         assert_eq!(func_ty.returns_len(), 1);
         assert_eq!(func_ty.returns(), &[ValType::I32]);
+
+        // an index past u32 does not wrap around to the element at 3
+        let far = (1 << 32) + 3;
+        assert!(table.get_data(far).is_err());
+        let value = WasmValue::from_func_ref(&host_func);
+        assert!(table.set_data(value, far).is_err());
     }
 
     #[test]

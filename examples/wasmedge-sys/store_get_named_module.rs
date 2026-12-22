@@ -2,11 +2,10 @@
 //! To run this example, follow the commands below:
 //!
 //! ```bash
-//! // go into the directory: bindings/rust
-//! cargo run -p wasmedge-sys --example store_get_named_module -- --nocapture
+//! cargo run --example store_get_named_module
 //! ```
 
-use wasmedge_sys::{Config, Executor, Loader, Store, Validator};
+use wasmedge_sys::{AsInstance, Config, Executor, Loader, Store, Validator};
 use wasmedge_types::wat2wasm;
 
 #[cfg_attr(test, test)]
@@ -23,8 +22,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                    (local.get $n)
                    (i32.const 2)
                   )
-                  (return
-                   (i32.const 1)
+                  (then
+                   (return
+                    (i32.const 1)
+                   )
                   )
                  )
                  (return

@@ -176,6 +176,7 @@ pub type WasmEdge_CompilerOutputFormat = ::std::os::raw::c_uint;
 pub const WasmEdge_RunMode_Interpreter: WasmEdge_RunMode = 0;
 pub const WasmEdge_RunMode_JIT: WasmEdge_RunMode = 1;
 pub const WasmEdge_RunMode_AOT: WasmEdge_RunMode = 2;
+pub const WasmEdge_RunMode_LazyJIT: WasmEdge_RunMode = 3;
 #[doc = " Run mode C enumeration. Selects the engine used to execute a WebAssembly\n module: interpreter (default), JIT, or AOT."]
 pub type WasmEdge_RunMode = ::std::os::raw::c_uint;
 pub const WasmEdge_ErrCategory_WASM: WasmEdge_ErrCategory = 0;
@@ -197,6 +198,7 @@ pub const WasmEdge_ErrCode_SetValueErrorType: WasmEdge_ErrCode = 11;
 pub const WasmEdge_ErrCode_UserDefError: WasmEdge_ErrCode = 12;
 pub const WasmEdge_ErrCode_InvalidAOTConfigure: WasmEdge_ErrCode = 13;
 pub const WasmEdge_ErrCode_AOTNotImpl: WasmEdge_ErrCode = 14;
+pub const WasmEdge_ErrCode_LazyCompilationError: WasmEdge_ErrCode = 15;
 pub const WasmEdge_ErrCode_IllegalPath: WasmEdge_ErrCode = 256;
 pub const WasmEdge_ErrCode_ReadError: WasmEdge_ErrCode = 257;
 pub const WasmEdge_ErrCode_UnexpectedEnd: WasmEdge_ErrCode = 258;
@@ -228,20 +230,26 @@ pub const WasmEdge_ErrCode_MalformedTable: WasmEdge_ErrCode = 283;
 pub const WasmEdge_ErrCode_MalformedMemoryOpFlags: WasmEdge_ErrCode = 284;
 pub const WasmEdge_ErrCode_MalformedLimitFlags: WasmEdge_ErrCode = 285;
 pub const WasmEdge_ErrCode_MalformedCatchFlags: WasmEdge_ErrCode = 286;
-pub const WasmEdge_ErrCode_MalformedSort: WasmEdge_ErrCode = 416;
-pub const WasmEdge_ErrCode_MalformedAliasTarget: WasmEdge_ErrCode = 417;
-pub const WasmEdge_ErrCode_MalformedCoreInstance: WasmEdge_ErrCode = 418;
-pub const WasmEdge_ErrCode_MalformedInstance: WasmEdge_ErrCode = 419;
-pub const WasmEdge_ErrCode_MalformedDefType: WasmEdge_ErrCode = 420;
-pub const WasmEdge_ErrCode_MalformedModuleType: WasmEdge_ErrCode = 421;
-pub const WasmEdge_ErrCode_MalformedRecordType: WasmEdge_ErrCode = 422;
-pub const WasmEdge_ErrCode_MalformedVariantType: WasmEdge_ErrCode = 423;
-pub const WasmEdge_ErrCode_MalformedTupleType: WasmEdge_ErrCode = 424;
-pub const WasmEdge_ErrCode_MalformedFlagsType: WasmEdge_ErrCode = 425;
-pub const WasmEdge_ErrCode_MalformedCanonical: WasmEdge_ErrCode = 426;
-pub const WasmEdge_ErrCode_UnknownCanonicalOption: WasmEdge_ErrCode = 427;
-pub const WasmEdge_ErrCode_MalformedName: WasmEdge_ErrCode = 428;
-pub const WasmEdge_ErrCode_ComponentNotImplLoader: WasmEdge_ErrCode = 429;
+pub const WasmEdge_ErrCode_MalformedCastFlags: WasmEdge_ErrCode = 287;
+pub const WasmEdge_ErrCode_MalformedSort: WasmEdge_ErrCode = 4352;
+pub const WasmEdge_ErrCode_MalformedAliasTarget: WasmEdge_ErrCode = 4353;
+pub const WasmEdge_ErrCode_MalformedCoreInstance: WasmEdge_ErrCode = 4354;
+pub const WasmEdge_ErrCode_MalformedInstance: WasmEdge_ErrCode = 4355;
+pub const WasmEdge_ErrCode_MalformedDefType: WasmEdge_ErrCode = 4356;
+pub const WasmEdge_ErrCode_MalformedModuleType: WasmEdge_ErrCode = 4357;
+pub const WasmEdge_ErrCode_MalformedRecordType: WasmEdge_ErrCode = 4358;
+pub const WasmEdge_ErrCode_MalformedVariantType: WasmEdge_ErrCode = 4359;
+pub const WasmEdge_ErrCode_MalformedTupleType: WasmEdge_ErrCode = 4360;
+pub const WasmEdge_ErrCode_MalformedFlagsType: WasmEdge_ErrCode = 4361;
+pub const WasmEdge_ErrCode_MalformedCanonical: WasmEdge_ErrCode = 4362;
+pub const WasmEdge_ErrCode_UnknownCanonicalOption: WasmEdge_ErrCode = 4363;
+pub const WasmEdge_ErrCode_MalformedName: WasmEdge_ErrCode = 4364;
+pub const WasmEdge_ErrCode_ComponentNotImplLoader: WasmEdge_ErrCode = 4365;
+pub const WasmEdge_ErrCode_ComponentNestLevelExceeded: WasmEdge_ErrCode = 4366;
+pub const WasmEdge_ErrCode_NonZeroReservedByte: WasmEdge_ErrCode = 4367;
+pub const WasmEdge_ErrCode_ComponentImplementsDuplicate: WasmEdge_ErrCode = 4368;
+pub const WasmEdge_ErrCode_ComponentVersionSuffixDuplicate: WasmEdge_ErrCode = 4369;
+pub const WasmEdge_ErrCode_ComponentExternalIdDuplicate: WasmEdge_ErrCode = 4370;
 pub const WasmEdge_ErrCode_InvalidAlignment: WasmEdge_ErrCode = 512;
 pub const WasmEdge_ErrCode_AlignmentTooLarge: WasmEdge_ErrCode = 513;
 pub const WasmEdge_ErrCode_TypeCheckFailed: WasmEdge_ErrCode = 514;
@@ -280,42 +288,179 @@ pub const WasmEdge_ErrCode_InvalidBrRefType: WasmEdge_ErrCode = 546;
 pub const WasmEdge_ErrCode_ArrayTypesMismatch: WasmEdge_ErrCode = 547;
 pub const WasmEdge_ErrCode_ArrayTypesNumtypeRequired: WasmEdge_ErrCode = 548;
 pub const WasmEdge_ErrCode_InvalidSubType: WasmEdge_ErrCode = 549;
-pub const WasmEdge_ErrCode_InvalidTagResultType: WasmEdge_ErrCode = 550;
-pub const WasmEdge_ErrCode_SharedMemoryNoMax: WasmEdge_ErrCode = 551;
-pub const WasmEdge_ErrCode_InvalidMemPages64: WasmEdge_ErrCode = 552;
-pub const WasmEdge_ErrCode_InvalidTableSize64: WasmEdge_ErrCode = 553;
-pub const WasmEdge_ErrCode_InvalidOffset: WasmEdge_ErrCode = 554;
-pub const WasmEdge_ErrCode_MissingArgument: WasmEdge_ErrCode = 672;
-pub const WasmEdge_ErrCode_ArgTypeMismatch: WasmEdge_ErrCode = 673;
-pub const WasmEdge_ErrCode_InvalidIndex: WasmEdge_ErrCode = 674;
-pub const WasmEdge_ErrCode_InvalidTypeReference: WasmEdge_ErrCode = 675;
-pub const WasmEdge_ErrCode_ExportNotFound: WasmEdge_ErrCode = 676;
-pub const WasmEdge_ErrCode_ComponentNotImplValidator: WasmEdge_ErrCode = 677;
-pub const WasmEdge_ErrCode_ComponentDuplicateName: WasmEdge_ErrCode = 678;
-pub const WasmEdge_ErrCode_ComponentInvalidName: WasmEdge_ErrCode = 679;
-pub const WasmEdge_ErrCode_NotADefinedType: WasmEdge_ErrCode = 680;
-pub const WasmEdge_ErrCode_DefTypeIndexOutOfBounds: WasmEdge_ErrCode = 681;
-pub const WasmEdge_ErrCode_NameCannotBeEmpty: WasmEdge_ErrCode = 682;
-pub const WasmEdge_ErrCode_CannotHaveMoreThan32Flags: WasmEdge_ErrCode = 683;
-pub const WasmEdge_ErrCode_RecordFieldNameConflicts: WasmEdge_ErrCode = 684;
-pub const WasmEdge_ErrCode_VariantCaseNameConflicts: WasmEdge_ErrCode = 685;
-pub const WasmEdge_ErrCode_FlagNameConflicts: WasmEdge_ErrCode = 686;
-pub const WasmEdge_ErrCode_EnumTagNameConflicts: WasmEdge_ErrCode = 687;
-pub const WasmEdge_ErrCode_VariantMustHaveCase: WasmEdge_ErrCode = 688;
-pub const WasmEdge_ErrCode_ExportAscriptionIncompatible: WasmEdge_ErrCode = 689;
-pub const WasmEdge_ErrCode_InstanceMissingExpectedExport: WasmEdge_ErrCode = 690;
-pub const WasmEdge_ErrCode_InvalidExportName: WasmEdge_ErrCode = 691;
-pub const WasmEdge_ErrCode_InvalidExternName: WasmEdge_ErrCode = 692;
+pub const WasmEdge_ErrCode_MultipleSuperTypes: WasmEdge_ErrCode = 550;
+pub const WasmEdge_ErrCode_InvalidTagResultType: WasmEdge_ErrCode = 551;
+pub const WasmEdge_ErrCode_SharedMemoryNoMax: WasmEdge_ErrCode = 552;
+pub const WasmEdge_ErrCode_InvalidMemPages64: WasmEdge_ErrCode = 553;
+pub const WasmEdge_ErrCode_InvalidTableSize64: WasmEdge_ErrCode = 554;
+pub const WasmEdge_ErrCode_InvalidOffset: WasmEdge_ErrCode = 555;
+pub const WasmEdge_ErrCode_ArgTypeMismatch: WasmEdge_ErrCode = 4608;
+pub const WasmEdge_ErrCode_InvalidIndex: WasmEdge_ErrCode = 4609;
+pub const WasmEdge_ErrCode_InvalidTypeReference: WasmEdge_ErrCode = 4610;
+pub const WasmEdge_ErrCode_ComponentNotImplValidator: WasmEdge_ErrCode = 4611;
+pub const WasmEdge_ErrCode_ComponentInvalidName: WasmEdge_ErrCode = 4612;
+pub const WasmEdge_ErrCode_NotADefinedType: WasmEdge_ErrCode = 4613;
+pub const WasmEdge_ErrCode_DefTypeIndexOutOfBounds: WasmEdge_ErrCode = 4614;
+pub const WasmEdge_ErrCode_NameCannotBeEmpty: WasmEdge_ErrCode = 4615;
+pub const WasmEdge_ErrCode_CannotHaveMoreThan32Flags: WasmEdge_ErrCode = 4616;
+pub const WasmEdge_ErrCode_RecordFieldNameConflicts: WasmEdge_ErrCode = 4617;
+pub const WasmEdge_ErrCode_VariantCaseNameConflicts: WasmEdge_ErrCode = 4618;
+pub const WasmEdge_ErrCode_FlagNameConflicts: WasmEdge_ErrCode = 4619;
+pub const WasmEdge_ErrCode_EnumTagNameConflicts: WasmEdge_ErrCode = 4620;
+pub const WasmEdge_ErrCode_VariantMustHaveCase: WasmEdge_ErrCode = 4621;
+pub const WasmEdge_ErrCode_ExportAscriptionIncompatible: WasmEdge_ErrCode = 4622;
+pub const WasmEdge_ErrCode_InstanceMissingExpectedExport: WasmEdge_ErrCode = 4623;
+pub const WasmEdge_ErrCode_InvalidExportName: WasmEdge_ErrCode = 4624;
+pub const WasmEdge_ErrCode_InvalidExternName: WasmEdge_ErrCode = 4625;
+pub const WasmEdge_ErrCode_UnknownCoreTag: WasmEdge_ErrCode = 4626;
+pub const WasmEdge_ErrCode_ComponentNameNotKebab: WasmEdge_ErrCode = 4627;
+pub const WasmEdge_ErrCode_ComponentPackageNameNotLowercase: WasmEdge_ErrCode = 4628;
+pub const WasmEdge_ErrCode_ComponentUnknownExport: WasmEdge_ErrCode = 4629;
+pub const WasmEdge_ErrCode_ComponentMemoryIndexTypeMismatch: WasmEdge_ErrCode = 4630;
+pub const WasmEdge_ErrCode_ComponentTableLimitsMismatch: WasmEdge_ErrCode = 4631;
+pub const WasmEdge_ErrCode_ComponentValueAlreadyConsumed: WasmEdge_ErrCode = 4632;
+pub const WasmEdge_ErrCode_ComponentValueNotConsumed: WasmEdge_ErrCode = 4633;
+pub const WasmEdge_ErrCode_NameUnexpectedCharacter: WasmEdge_ErrCode = 4634;
+pub const WasmEdge_ErrCode_NameUnexpectedEnd: WasmEdge_ErrCode = 4635;
+pub const WasmEdge_ErrCode_NameEmptyString: WasmEdge_ErrCode = 4636;
+pub const WasmEdge_ErrCode_NameEmptyIdentifierSegment: WasmEdge_ErrCode = 4637;
+pub const WasmEdge_ErrCode_NameExpectedSlashAfterPackage: WasmEdge_ErrCode = 4638;
+pub const WasmEdge_ErrCode_NameTrailingCharacters: WasmEdge_ErrCode = 4639;
+pub const WasmEdge_ErrCode_NameExpectedOpenAngle: WasmEdge_ErrCode = 4640;
+pub const WasmEdge_ErrCode_NameExpectedCloseAngle: WasmEdge_ErrCode = 4641;
+pub const WasmEdge_ErrCode_NameExpectedOpenBrace: WasmEdge_ErrCode = 4642;
+pub const WasmEdge_ErrCode_NameExpectedVersionRangeOp: WasmEdge_ErrCode = 4643;
+pub const WasmEdge_ErrCode_NameNotValidSemver: WasmEdge_ErrCode = 4644;
+pub const WasmEdge_ErrCode_NameExpectedIntegrity: WasmEdge_ErrCode = 4645;
+pub const WasmEdge_ErrCode_NameFailedToFindCloseAngle: WasmEdge_ErrCode = 4646;
+pub const WasmEdge_ErrCode_NameUrlContainsOpenAngle: WasmEdge_ErrCode = 4647;
+pub const WasmEdge_ErrCode_NameIntegrityEmpty: WasmEdge_ErrCode = 4648;
+pub const WasmEdge_ErrCode_NameExpectedDashAfterHash: WasmEdge_ErrCode = 4649;
+pub const WasmEdge_ErrCode_NameInvalidBase64: WasmEdge_ErrCode = 4650;
+pub const WasmEdge_ErrCode_NameUnknownHashAlgorithm: WasmEdge_ErrCode = 4651;
+pub const WasmEdge_ErrCode_NameFailedToFindDot: WasmEdge_ErrCode = 4652;
+pub const WasmEdge_ErrCode_ComponentDuplicateImportName: WasmEdge_ErrCode = 4653;
+pub const WasmEdge_ErrCode_ComponentNameConflict: WasmEdge_ErrCode = 4654;
+pub const WasmEdge_ErrCode_ComponentDeclImportNameConflict: WasmEdge_ErrCode = 4655;
+pub const WasmEdge_ErrCode_ComponentDeclExportNameConflict: WasmEdge_ErrCode = 4656;
+pub const WasmEdge_ErrCode_ComponentUnknownFunctionType: WasmEdge_ErrCode = 4657;
+pub const WasmEdge_ErrCode_ComponentUnknownInstanceType: WasmEdge_ErrCode = 4658;
+pub const WasmEdge_ErrCode_ComponentNotFunctionType: WasmEdge_ErrCode = 4659;
+pub const WasmEdge_ErrCode_ComponentNotModuleType: WasmEdge_ErrCode = 4660;
+pub const WasmEdge_ErrCode_ComponentNotInstanceType: WasmEdge_ErrCode = 4661;
+pub const WasmEdge_ErrCode_ComponentNotResourceType: WasmEdge_ErrCode = 4662;
+pub const WasmEdge_ErrCode_ComponentNotLocalResource: WasmEdge_ErrCode = 4663;
+pub const WasmEdge_ErrCode_ComponentExpectedDefinedType: WasmEdge_ErrCode = 4664;
+pub const WasmEdge_ErrCode_ComponentExpectedResource: WasmEdge_ErrCode = 4665;
+pub const WasmEdge_ErrCode_ComponentExpectedComponent: WasmEdge_ErrCode = 4666;
+pub const WasmEdge_ErrCode_ComponentFunctionIndexOutOfBounds: WasmEdge_ErrCode = 4667;
+pub const WasmEdge_ErrCode_ComponentMemoryIndexOutOfBounds: WasmEdge_ErrCode = 4668;
+pub const WasmEdge_ErrCode_ComponentInstanceIndexOutOfBounds: WasmEdge_ErrCode = 4669;
+pub const WasmEdge_ErrCode_ComponentModuleIndexOutOfBounds: WasmEdge_ErrCode = 4670;
+pub const WasmEdge_ErrCode_ComponentUnknownModule: WasmEdge_ErrCode = 4671;
+pub const WasmEdge_ErrCode_ComponentUnknownComponent: WasmEdge_ErrCode = 4672;
+pub const WasmEdge_ErrCode_CanonEncodingConflict: WasmEdge_ErrCode = 4673;
+pub const WasmEdge_ErrCode_CanonMemoryRequired: WasmEdge_ErrCode = 4674;
+pub const WasmEdge_ErrCode_CanonMemoryDuplicated: WasmEdge_ErrCode = 4675;
+pub const WasmEdge_ErrCode_CanonReallocRequired: WasmEdge_ErrCode = 4676;
+pub const WasmEdge_ErrCode_CanonReallocDuplicated: WasmEdge_ErrCode = 4677;
+pub const WasmEdge_ErrCode_CanonReallocSignature: WasmEdge_ErrCode = 4678;
+pub const WasmEdge_ErrCode_CanonPostReturnOnLower: WasmEdge_ErrCode = 4679;
+pub const WasmEdge_ErrCode_CanonPostReturnDuplicated: WasmEdge_ErrCode = 4680;
+pub const WasmEdge_ErrCode_CanonPostReturnSignature: WasmEdge_ErrCode = 4681;
+pub const WasmEdge_ErrCode_CanonLoweredParamsMismatch: WasmEdge_ErrCode = 4682;
+pub const WasmEdge_ErrCode_CanonLoweredResultsMismatch: WasmEdge_ErrCode = 4683;
+pub const WasmEdge_ErrCode_ComponentInvalidOuterAliasCount: WasmEdge_ErrCode = 4684;
+pub const WasmEdge_ErrCode_ComponentAliasResourceLeak: WasmEdge_ErrCode = 4685;
+pub const WasmEdge_ErrCode_ComponentMissingImport: WasmEdge_ErrCode = 4686;
+pub const WasmEdge_ErrCode_ComponentMissingExpectedImport: WasmEdge_ErrCode = 4687;
+pub const WasmEdge_ErrCode_ComponentMissingModuleArg: WasmEdge_ErrCode = 4688;
+pub const WasmEdge_ErrCode_ComponentDuplicateModuleArg: WasmEdge_ErrCode = 4689;
+pub const WasmEdge_ErrCode_ComponentDuplicateArg: WasmEdge_ErrCode = 4690;
+pub const WasmEdge_ErrCode_ComponentMemoryLimitsMismatch: WasmEdge_ErrCode = 4691;
+pub const WasmEdge_ErrCode_ComponentMemorySharedMismatch: WasmEdge_ErrCode = 4692;
+pub const WasmEdge_ErrCode_ComponentPrimitiveMismatch: WasmEdge_ErrCode = 4693;
+pub const WasmEdge_ErrCode_ComponentEnumMismatch: WasmEdge_ErrCode = 4694;
+pub const WasmEdge_ErrCode_ComponentResourceMismatch: WasmEdge_ErrCode = 4695;
+pub const WasmEdge_ErrCode_ComponentExpectedFunc: WasmEdge_ErrCode = 4696;
+pub const WasmEdge_ErrCode_ComponentExpectedFuncParen: WasmEdge_ErrCode = 4697;
+pub const WasmEdge_ErrCode_ComponentExpectedGlobal: WasmEdge_ErrCode = 4698;
+pub const WasmEdge_ErrCode_ComponentExpectedResult: WasmEdge_ErrCode = 4699;
+pub const WasmEdge_ErrCode_ComponentExpectedNoOkType: WasmEdge_ErrCode = 4700;
+pub const WasmEdge_ErrCode_ComponentExpectedNoErrType: WasmEdge_ErrCode = 4701;
+pub const WasmEdge_ErrCode_ComponentIsNotFunc: WasmEdge_ErrCode = 4702;
+pub const WasmEdge_ErrCode_ComponentResourceOutsideComponent: WasmEdge_ErrCode = 4703;
+pub const WasmEdge_ErrCode_ComponentResourceRepI32: WasmEdge_ErrCode = 4704;
+pub const WasmEdge_ErrCode_ComponentDtorSignature: WasmEdge_ErrCode = 4705;
+pub const WasmEdge_ErrCode_AnnotatedMethodSelf: WasmEdge_ErrCode = 4706;
+pub const WasmEdge_ErrCode_AnnotatedMethodBorrow: WasmEdge_ErrCode = 4707;
+pub const WasmEdge_ErrCode_AnnotatedMethodArgs: WasmEdge_ErrCode = 4708;
+pub const WasmEdge_ErrCode_AnnotatedCtorReturn: WasmEdge_ErrCode = 4709;
+pub const WasmEdge_ErrCode_AnnotatedCtorReturnOne: WasmEdge_ErrCode = 4710;
+pub const WasmEdge_ErrCode_AnnotatedFuncResourceName: WasmEdge_ErrCode = 4711;
+pub const WasmEdge_ErrCode_AnnotatedStaticUnknown: WasmEdge_ErrCode = 4712;
+pub const WasmEdge_ErrCode_ComponentResourceNotNamed: WasmEdge_ErrCode = 4713;
+pub const WasmEdge_ErrCode_ComponentFuncNotValidExport: WasmEdge_ErrCode = 4714;
+pub const WasmEdge_ErrCode_ComponentFuncNotValidImport: WasmEdge_ErrCode = 4715;
+pub const WasmEdge_ErrCode_ComponentTypeNotValidExport: WasmEdge_ErrCode = 4716;
+pub const WasmEdge_ErrCode_ComponentTypeNotValidImport: WasmEdge_ErrCode = 4717;
+pub const WasmEdge_ErrCode_ComponentInstanceNotValidExport: WasmEdge_ErrCode = 4718;
+pub const WasmEdge_ErrCode_ComponentInstanceNotValidImport: WasmEdge_ErrCode = 4719;
+pub const WasmEdge_ErrCode_ComponentTypeSizeLimit: WasmEdge_ErrCode = 4720;
+pub const WasmEdge_ErrCode_ComponentTypeNestingDepth: WasmEdge_ErrCode = 4721;
+pub const WasmEdge_ErrCode_ComponentImplementsInterface: WasmEdge_ErrCode = 4722;
+pub const WasmEdge_ErrCode_ComponentImplementsName: WasmEdge_ErrCode = 4723;
+pub const WasmEdge_ErrCode_ComponentImplementsInstance: WasmEdge_ErrCode = 4724;
+pub const WasmEdge_ErrCode_ComponentImplementsPlain: WasmEdge_ErrCode = 4725;
+pub const WasmEdge_ErrCode_ComponentExpectedOwn: WasmEdge_ErrCode = 4726;
+pub const WasmEdge_ErrCode_ComponentExpectedBorrow: WasmEdge_ErrCode = 4727;
+pub const WasmEdge_ErrCode_RecordMustHaveField: WasmEdge_ErrCode = 4728;
+pub const WasmEdge_ErrCode_EnumMustHaveVariant: WasmEdge_ErrCode = 4729;
+pub const WasmEdge_ErrCode_FlagsMustHaveEntry: WasmEdge_ErrCode = 4730;
+pub const WasmEdge_ErrCode_TupleMustHaveType: WasmEdge_ErrCode = 4731;
+pub const WasmEdge_ErrCode_FuncResultContainsBorrow: WasmEdge_ErrCode = 4732;
+pub const WasmEdge_ErrCode_FuncParamNameConflict: WasmEdge_ErrCode = 4733;
+pub const WasmEdge_ErrCode_ComponentStreamCharInvalid: WasmEdge_ErrCode = 4734;
+pub const WasmEdge_ErrCode_CanonAsyncRequiresAsyncType: WasmEdge_ErrCode = 4735;
+pub const WasmEdge_ErrCode_ComponentTypeIndexOutOfBounds: WasmEdge_ErrCode = 4736;
+pub const WasmEdge_ErrCode_ComponentExportNotAModule: WasmEdge_ErrCode = 4737;
+pub const WasmEdge_ErrCode_ComponentImportNameConflict: WasmEdge_ErrCode = 4738;
+pub const WasmEdge_ErrCode_ComponentExportNameConflict: WasmEdge_ErrCode = 4739;
+pub const WasmEdge_ErrCode_RecordFieldNameEmpty: WasmEdge_ErrCode = 4740;
+pub const WasmEdge_ErrCode_VariantCaseNameEmpty: WasmEdge_ErrCode = 4741;
+pub const WasmEdge_ErrCode_FlagNameEmpty: WasmEdge_ErrCode = 4742;
+pub const WasmEdge_ErrCode_EnumTagNameEmpty: WasmEdge_ErrCode = 4743;
+pub const WasmEdge_ErrCode_FuncParamNameEmpty: WasmEdge_ErrCode = 4744;
+pub const WasmEdge_ErrCode_ComponentFixedListTooLarge: WasmEdge_ErrCode = 4745;
+pub const WasmEdge_ErrCode_ComponentContextSlotOutOfBounds: WasmEdge_ErrCode = 4746;
+pub const WasmEdge_ErrCode_ComponentMapKeyType: WasmEdge_ErrCode = 4747;
+pub const WasmEdge_ErrCode_ComponentMalformedValue: WasmEdge_ErrCode = 4748;
+pub const WasmEdge_ErrCode_CanonCallbackOnLower: WasmEdge_ErrCode = 4749;
+pub const WasmEdge_ErrCode_CanonCallbackDuplicated: WasmEdge_ErrCode = 4750;
+pub const WasmEdge_ErrCode_CanonAsyncDuplicated: WasmEdge_ErrCode = 4751;
+pub const WasmEdge_ErrCode_CanonCallbackRequiresAsync: WasmEdge_ErrCode = 4752;
+pub const WasmEdge_ErrCode_CanonPostReturnWithAsync: WasmEdge_ErrCode = 4753;
+pub const WasmEdge_ErrCode_CanonReallocOnBuiltin: WasmEdge_ErrCode = 4754;
+pub const WasmEdge_ErrCode_CanonAsyncOnBuiltin: WasmEdge_ErrCode = 4755;
+pub const WasmEdge_ErrCode_ComponentContextTypeInvalid: WasmEdge_ErrCode = 4756;
+pub const WasmEdge_ErrCode_ComponentContextTypeMismatch: WasmEdge_ErrCode = 4757;
+pub const WasmEdge_ErrCode_ComponentStreamFutureBorrow: WasmEdge_ErrCode = 4758;
+pub const WasmEdge_ErrCode_ComponentVersionSuffixInvalid: WasmEdge_ErrCode = 4759;
+pub const WasmEdge_ErrCode_CanonOptionOnBuiltin: WasmEdge_ErrCode = 4760;
+pub const WasmEdge_ErrCode_CanonCallbackSignature: WasmEdge_ErrCode = 4761;
+pub const WasmEdge_ErrCode_ComponentValueSizeTooLarge: WasmEdge_ErrCode = 4762;
+pub const WasmEdge_ErrCode_ComponentStreamTypeRequired: WasmEdge_ErrCode = 4763;
+pub const WasmEdge_ErrCode_ComponentFutureTypeRequired: WasmEdge_ErrCode = 4764;
 pub const WasmEdge_ErrCode_ModuleNameConflict: WasmEdge_ErrCode = 768;
 pub const WasmEdge_ErrCode_IncompatibleImportType: WasmEdge_ErrCode = 769;
 pub const WasmEdge_ErrCode_UnknownImport: WasmEdge_ErrCode = 770;
 pub const WasmEdge_ErrCode_DataSegDoesNotFit: WasmEdge_ErrCode = 771;
 pub const WasmEdge_ErrCode_ElemSegDoesNotFit: WasmEdge_ErrCode = 772;
-pub const WasmEdge_ErrCode_InvalidCoreSort: WasmEdge_ErrCode = 928;
-pub const WasmEdge_ErrCode_InvalidCanonOption: WasmEdge_ErrCode = 929;
-pub const WasmEdge_ErrCode_CoreInvalidExport: WasmEdge_ErrCode = 930;
-pub const WasmEdge_ErrCode_ResourceDropArgument: WasmEdge_ErrCode = 931;
-pub const WasmEdge_ErrCode_ComponentNotImplInstantiate: WasmEdge_ErrCode = 932;
+pub const WasmEdge_ErrCode_InvalidCoreSort: WasmEdge_ErrCode = 4864;
+pub const WasmEdge_ErrCode_InvalidCanonOption: WasmEdge_ErrCode = 4865;
+pub const WasmEdge_ErrCode_CoreInvalidExport: WasmEdge_ErrCode = 4866;
+pub const WasmEdge_ErrCode_ResourceDropArgument: WasmEdge_ErrCode = 4867;
+pub const WasmEdge_ErrCode_ComponentNotImplInstantiate: WasmEdge_ErrCode = 4868;
 pub const WasmEdge_ErrCode_WrongInstanceAddress: WasmEdge_ErrCode = 1024;
 pub const WasmEdge_ErrCode_WrongInstanceIndex: WasmEdge_ErrCode = 1025;
 pub const WasmEdge_ErrCode_InstrTypeMismatch: WasmEdge_ErrCode = 1026;
@@ -342,6 +487,10 @@ pub const WasmEdge_ErrCode_AccessNullI31: WasmEdge_ErrCode = 1046;
 pub const WasmEdge_ErrCode_AccessNullException: WasmEdge_ErrCode = 1047;
 pub const WasmEdge_ErrCode_CastFailed: WasmEdge_ErrCode = 1048;
 pub const WasmEdge_ErrCode_UncaughtException: WasmEdge_ErrCode = 1049;
+pub const WasmEdge_ErrCode_PendingException: WasmEdge_ErrCode = 1050;
+pub const WasmEdge_ErrCode_CallStackExhausted: WasmEdge_ErrCode = 1051;
+pub const WasmEdge_ErrCode_AllocationFailed: WasmEdge_ErrCode = 1052;
+pub const WasmEdge_ErrCode_ComponentTrap: WasmEdge_ErrCode = 5120;
 #[doc = " Error code C enumeration."]
 pub type WasmEdge_ErrCode = ::std::os::raw::c_uint;
 pub const WasmEdge_TypeCode_TypeIndex: WasmEdge_TypeCode = 0;
@@ -414,6 +563,7 @@ pub const WasmEdge_ComponentTypeCode_ListLen: WasmEdge_ComponentTypeCode = 103;
 pub const WasmEdge_ComponentTypeCode_Stream: WasmEdge_ComponentTypeCode = 102;
 pub const WasmEdge_ComponentTypeCode_Future: WasmEdge_ComponentTypeCode = 101;
 pub const WasmEdge_ComponentTypeCode_ErrContext: WasmEdge_ComponentTypeCode = 100;
+pub const WasmEdge_ComponentTypeCode_Map: WasmEdge_ComponentTypeCode = 99;
 #[doc = " Component Model Type code C enumeration."]
 pub type WasmEdge_ComponentTypeCode = ::std::os::raw::c_uint;
 pub type uint128_t = u128;
@@ -1071,7 +1221,15 @@ extern "C" {
     pub fn WasmEdge_ConfigureGetMaxMemoryPage(Cxt: *const WasmEdge_ConfigureContext) -> u64;
 }
 extern "C" {
-    #[doc = " Set the run mode for module execution.\n\n Selects the engine used to execute a WebAssembly module: interpreter\n (default), JIT, or AOT. Only `WasmEdge_RunMode_AOT` will load AOT custom\n sections from universal WASM, or `dlopen` shared-library WASM artifacts;\n in the other modes, AOT data is ignored, and shared-library inputs are\n re-loaded as plain WASM after extracting their embedded bytes.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ConfigureContext to set the run mode.\n \\param Mode the WasmEdge_RunMode value."]
+    #[doc = " Set the stack size limit of execution.\n\n Limit the stack bytes of one execution; exceeding it traps. 0 selects the\n default (8 MiB interpreter, 512 KiB compiled); UINT64_MAX removes it.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ConfigureContext to set the maximum stack size.\n \\param Size the maximum stack size in bytes (0 for the engine default)."]
+    pub fn WasmEdge_ConfigureSetMaxStackSize(Cxt: *mut WasmEdge_ConfigureContext, Size: u64);
+}
+extern "C" {
+    #[doc = " Get the setting of the stack size limit of execution.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ConfigureContext to get the maximum stack size\n setting.\n\n \\returns the stack size limit in bytes (0 for the engine default)."]
+    pub fn WasmEdge_ConfigureGetMaxStackSize(Cxt: *const WasmEdge_ConfigureContext) -> u64;
+}
+extern "C" {
+    #[doc = " Set the run mode for module execution.\n\n Selects the engine used to execute a WebAssembly module: interpreter\n (default), JIT, or AOT. Only `WasmEdge_RunMode_AOT` will load AOT custom\n sections from universal WASM, or `dlopen` shared-library WASM artifacts;\n in the other modes, AOT data is ignored, and shared-library inputs are\n rejected.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ConfigureContext to set the run mode.\n \\param Mode the WasmEdge_RunMode value."]
     pub fn WasmEdge_ConfigureSetRunMode(
         Cxt: *mut WasmEdge_ConfigureContext,
         Mode: WasmEdge_RunMode,
@@ -1422,13 +1580,13 @@ extern "C" {
     pub fn WasmEdge_AsyncDelete(Cxt: *mut WasmEdge_Async);
 }
 extern "C" {
-    #[doc = " Creation of the WasmEdge_ModuleInstanceContext.\n\n Create a module instance context with exported module name for host\n instances. Developers can use this API to create a module instance for\n collecting host functions, tables, memories, tags, and globals.\n The caller owns the object and should call `WasmEdge_ModuleInstanceDelete`\n to destroy it.\n\n \\param ModuleName the module name WasmEdge_String of this host module to\n import.\n\n \\returns pointer to context, NULL if failed."]
+    #[doc = " Creation of the WasmEdge_ModuleInstanceContext.\n\n Create a module instance context with exported module name for host\n instances. Developers can use this API to create a module instance for\n collecting host functions, tables, memories, tags, and globals.\n The caller owns the object and should call `WasmEdge_ModuleInstanceDelete`\n to destroy it.\n\n The created module instance is mutable: host instances can be added through\n the `WasmEdge_ModuleInstanceAdd*` APIs until it is first used during\n execution (e.g. one of its host functions is invoked). After that it becomes\n finalized (immutable), and subsequent `WasmEdge_ModuleInstanceAdd*` calls\n fail with `WrongVMWorkflow`.\n\n \\param ModuleName the module name WasmEdge_String of this host module to\n import.\n\n \\returns pointer to context, NULL if failed."]
     pub fn WasmEdge_ModuleInstanceCreate(
         ModuleName: WasmEdge_String,
     ) -> *mut WasmEdge_ModuleInstanceContext;
 }
 extern "C" {
-    #[doc = " Creation of the WasmEdge_ModuleInstanceContext with host data.\n\n Create a module instance context with exported module name, host data, and\n host data finalizer for host instances. Developers can use this API to\n create a module instance for collecting host functions, tables, memories,\n tags, and globals. When this module instance is destroyed, the host data\n finalizer will be invoked. The caller owns the object and should call\n `WasmEdge_ModuleInstanceDelete` to destroy it.\n\n \\param ModuleName the module name WasmEdge_String of this host module to\n import.\n \\param HostData the host data to set for the module instance. When calling\n the finalizer, this pointer will be passed as the argument to the finalizer\n function.\n \\param Finalizer the function to finalize the host data.\n\n \\returns pointer to context, NULL if failed."]
+    #[doc = " Creation of the WasmEdge_ModuleInstanceContext with host data.\n\n Create a module instance context with exported module name, host data, and\n host data finalizer for host instances. Developers can use this API to\n create a module instance for collecting host functions, tables, memories,\n tags, and globals. When this module instance is destroyed, the host data\n finalizer will be invoked. The caller owns the object and should call\n `WasmEdge_ModuleInstanceDelete` to destroy it.\n\n The created module instance is mutable: host instances can be added through\n the `WasmEdge_ModuleInstanceAdd*` APIs until it is first used during\n execution (e.g. one of its host functions is invoked). After that it becomes\n finalized (immutable), and subsequent `WasmEdge_ModuleInstanceAdd*` calls\n fail with `WrongVMWorkflow`.\n\n \\param ModuleName the module name WasmEdge_String of this host module to\n import.\n \\param HostData the host data to set for the module instance. When calling\n the finalizer, this pointer will be passed as the argument to the finalizer\n function.\n \\param Finalizer the function to finalize the host data.\n\n \\returns pointer to context, NULL if failed."]
     pub fn WasmEdge_ModuleInstanceCreateWithData(
         ModuleName: WasmEdge_String,
         HostData: *mut ::std::os::raw::c_void,
@@ -1436,7 +1594,7 @@ extern "C" {
     ) -> *mut WasmEdge_ModuleInstanceContext;
 }
 extern "C" {
-    #[doc = " Creation of the WasmEdge_ModuleInstanceContext for the WASI specification.\n\n This function will create a WASI host module that contains the WASI host\n functions and initialize it. The caller owns the object and should call\n `WasmEdge_ModuleInstanceDelete` to destroy it.\n\n \\param Args the command line arguments. The first argument suggests being\n the program name. NULL if the length is 0.\n \\param ArgLen the length of the command line arguments.\n \\param Envs the environment variables in the format `ENV=VALUE`. NULL if the\n length is 0.\n \\param EnvLen the length of the environment variables.\n \\param Preopens the directory paths to preopen. String format in\n `GUEST_PATH:HOST_PATH` means the path mapping, or the same path will be\n mapped. NULL if the length is 0.\n \\param PreopenLen the length of the directory paths to preopen.\n\n \\returns pointer to context, NULL if failed."]
+    #[doc = " Creation of the WasmEdge_ModuleInstanceContext for the WASI specification.\n\n This function will create a WASI host module that contains the WASI host\n functions and initialize it. The caller owns the object and should call\n `WasmEdge_ModuleInstanceDelete` to destroy it.\n\n \\param Args the command line arguments. The first argument suggests being\n the program name. NULL if the length is 0.\n \\param ArgLen the length of the command line arguments.\n \\param Envs the environment variables in the format `ENV=VALUE`. NULL if the\n length is 0.\n \\param EnvLen the length of the environment variables.\n \\param Preopens the directory paths to preopen. String format in\n `GUEST_PATH:HOST_PATH` means the path mapping, or the same path will be\n mapped. Use `GUEST_PATH::HOST_PATH` if a path contains `:`. NULL if the\n length is 0.\n \\param PreopenLen the length of the directory paths to preopen.\n\n \\returns pointer to context, NULL if failed."]
     pub fn WasmEdge_ModuleInstanceCreateWASI(
         Args: *const *const ::std::os::raw::c_char,
         ArgLen: u32,
@@ -1461,7 +1619,7 @@ extern "C" {
     ) -> *mut WasmEdge_ModuleInstanceContext;
 }
 extern "C" {
-    #[doc = " Initialize the WasmEdge_ModuleInstanceContext for the WASI specification.\n\n This function will initialize the WASI host module with the parameters.\n\n \\param Cxt the WasmEdge_ModuleInstanceContext of WASI import object.\n \\param Args the command line arguments. The first argument suggests being\n the program name. NULL if the length is 0.\n \\param ArgLen the length of the command line arguments.\n \\param Envs the environment variables in the format `ENV=VALUE`. NULL if the\n length is 0.\n \\param EnvLen the length of the environment variables.\n \\param Preopens the directory paths to preopen. String format in\n `GUEST_PATH:HOST_PATH` means the path mapping, or the same path will be\n mapped. NULL if the length is 0.\n \\param PreopenLen the length of the directory paths to preopen."]
+    #[doc = " Initialize the WasmEdge_ModuleInstanceContext for the WASI specification.\n\n This function will initialize the WASI host module with the parameters.\n\n \\param Cxt the WasmEdge_ModuleInstanceContext of WASI import object.\n \\param Args the command line arguments. The first argument suggests being\n the program name. NULL if the length is 0.\n \\param ArgLen the length of the command line arguments.\n \\param Envs the environment variables in the format `ENV=VALUE`. NULL if the\n length is 0.\n \\param EnvLen the length of the environment variables.\n \\param Preopens the directory paths to preopen. String format in\n `GUEST_PATH:HOST_PATH` means the path mapping, or the same path will be\n mapped. Use `GUEST_PATH::HOST_PATH` if a path contains `:`. NULL if the\n length is 0.\n \\param PreopenLen the length of the directory paths to preopen."]
     pub fn WasmEdge_ModuleInstanceInitWASI(
         Cxt: *mut WasmEdge_ModuleInstanceContext,
         Args: *const *const ::std::os::raw::c_char,
@@ -1500,14 +1658,6 @@ extern "C" {
         Fd: i32,
         NativeHandler: *mut u64,
     ) -> u32;
-}
-extern "C" {
-    #[doc = " Initialize the WasmEdge_ModuleInstanceContext for the wasmedge_process\n specification.\n\n This function will initialize the wasmedge_process host module with the\n parameters.\n\n \\param AllowedCmds the allowed command list. NULL if the\n length is 0.\n \\param CmdsLen the length of the allowed command list.\n \\param AllowAll the boolean value to allow all commands. `false` is\n recommended. If this value is `true`, the allowed command list will not\n be recorded and all commands can be executed by wasmedge_process."]
-    pub fn WasmEdge_ModuleInstanceInitWasmEdgeProcess(
-        AllowedCmds: *const *const ::std::os::raw::c_char,
-        CmdsLen: u32,
-        AllowAll: bool,
-    );
 }
 extern "C" {
     #[doc = " Get the export module name of a module instance.\n\n The returned string object is linked to the module name of the module\n instance, and the caller should __NOT__ call the `WasmEdge_StringDelete`.\n\n \\param Cxt the WasmEdge_ModuleInstanceContext.\n\n \\returns string object. Length will be 0 and Buf will be NULL if failed."]
@@ -1625,36 +1775,36 @@ extern "C" {
     ) -> u32;
 }
 extern "C" {
-    #[doc = " Add a function instance context to a WasmEdge_ModuleInstanceContext.\n\n Export and move the ownership of the function instance into the module\n instance. The caller should __NOT__ access or destroy the function instance\n context after calling this function.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ModuleInstanceContext to add the function instance.\n \\param Name the export function name WasmEdge_String.\n \\param FuncCxt the WasmEdge_FunctionInstanceContext to add."]
+    #[doc = " Add a function instance context to a WasmEdge_ModuleInstanceContext.\n\n On success, export and move the ownership of the function instance into the\n module instance; the caller should __NOT__ access or destroy the function\n instance context afterwards. On failure, the ownership is __NOT__ taken: the\n caller still owns the function instance context and is responsible for\n destroying it.\n\n This function will fail with `WrongVMWorkflow` if the module instance has\n already been finalized, i.e. it has been used during execution and become\n immutable.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ModuleInstanceContext to add the function instance.\n \\param Name the export function name WasmEdge_String.\n \\param FuncCxt the WasmEdge_FunctionInstanceContext to add.\n\n \\returns WasmEdge_Result. Call `WasmEdge_ResultOK` to check the value."]
     pub fn WasmEdge_ModuleInstanceAddFunction(
         Cxt: *mut WasmEdge_ModuleInstanceContext,
         Name: WasmEdge_String,
         FuncCxt: *mut WasmEdge_FunctionInstanceContext,
-    );
+    ) -> WasmEdge_Result;
 }
 extern "C" {
-    #[doc = " Add a table instance context to a WasmEdge_ModuleInstanceContext.\n\n Export and move the ownership of the table instance into the module\n instance. The caller should __NOT__ access or destroy the table instance\n context after calling this function.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ModuleInstanceContext to add the table instance.\n \\param Name the export table name WasmEdge_String.\n \\param TableCxt the WasmEdge_TableInstanceContext to add."]
+    #[doc = " Add a table instance context to a WasmEdge_ModuleInstanceContext.\n\n On success, export and move the ownership of the table instance into the\n module instance; the caller should __NOT__ access or destroy the table\n instance context afterwards. On failure, the ownership is __NOT__ taken: the\n caller still owns the table instance context and is responsible for\n destroying it.\n\n This function will fail with `WrongVMWorkflow` if the module instance has\n already been finalized, i.e. it has been used during execution and become\n immutable.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ModuleInstanceContext to add the table instance.\n \\param Name the export table name WasmEdge_String.\n \\param TableCxt the WasmEdge_TableInstanceContext to add.\n\n \\returns WasmEdge_Result. Call `WasmEdge_ResultOK` to check the value."]
     pub fn WasmEdge_ModuleInstanceAddTable(
         Cxt: *mut WasmEdge_ModuleInstanceContext,
         Name: WasmEdge_String,
         TableCxt: *mut WasmEdge_TableInstanceContext,
-    );
+    ) -> WasmEdge_Result;
 }
 extern "C" {
-    #[doc = " Add a memory instance context to a WasmEdge_ModuleInstanceContext.\n\n Export and move the ownership of the memory instance into the module\n instance. The caller should __NOT__ access or destroy the memory instance\n context after calling this function.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ModuleInstanceContext to add the memory instance.\n \\param Name the export memory name WasmEdge_String.\n \\param MemoryCxt the WasmEdge_MemoryInstanceContext to add."]
+    #[doc = " Add a memory instance context to a WasmEdge_ModuleInstanceContext.\n\n On success, export and move the ownership of the memory instance into the\n module instance; the caller should __NOT__ access or destroy the memory\n instance context afterwards. On failure, the ownership is __NOT__ taken: the\n caller still owns the memory instance context and is responsible for\n destroying it.\n\n This function will fail with `WrongVMWorkflow` if the module instance has\n already been finalized, i.e. it has been used during execution and become\n immutable.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ModuleInstanceContext to add the memory instance.\n \\param Name the export memory name WasmEdge_String.\n \\param MemoryCxt the WasmEdge_MemoryInstanceContext to add.\n\n \\returns WasmEdge_Result. Call `WasmEdge_ResultOK` to check the value."]
     pub fn WasmEdge_ModuleInstanceAddMemory(
         Cxt: *mut WasmEdge_ModuleInstanceContext,
         Name: WasmEdge_String,
         MemoryCxt: *mut WasmEdge_MemoryInstanceContext,
-    );
+    ) -> WasmEdge_Result;
 }
 extern "C" {
-    #[doc = " Add a global instance context to a WasmEdge_ModuleInstanceContext.\n\n Export and move the ownership of the global instance into the module\n instance. The caller should __NOT__ access or destroy the global instance\n context after calling this function.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ModuleInstanceContext to add the global instance.\n \\param Name the export global name WasmEdge_String.\n \\param GlobalCxt the WasmEdge_GlobalInstanceContext to add."]
+    #[doc = " Add a global instance context to a WasmEdge_ModuleInstanceContext.\n\n On success, export and move the ownership of the global instance into the\n module instance; the caller should __NOT__ access or destroy the global\n instance context afterwards. On failure, the ownership is __NOT__ taken: the\n caller still owns the global instance context and is responsible for\n destroying it.\n\n This function will fail with `WrongVMWorkflow` if the module instance has\n already been finalized, i.e. it has been used during execution and become\n immutable.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ModuleInstanceContext to add the global instance.\n \\param Name the export global name WasmEdge_String.\n \\param GlobalCxt the WasmEdge_GlobalInstanceContext to add.\n\n \\returns WasmEdge_Result. Call `WasmEdge_ResultOK` to check the value."]
     pub fn WasmEdge_ModuleInstanceAddGlobal(
         Cxt: *mut WasmEdge_ModuleInstanceContext,
         Name: WasmEdge_String,
         GlobalCxt: *mut WasmEdge_GlobalInstanceContext,
-    );
+    ) -> WasmEdge_Result;
 }
 extern "C" {
     #[doc = " Deletion of the WasmEdge_ModuleInstanceContext.\n\n After calling this function, the context will be destroyed and should\n __NOT__ be used.\n If the module instance has been registered in one or more store contexts,\n it will be automatically unregistered.\n\n \\param Cxt the WasmEdge_ModuleInstanceContext to destroy."]
@@ -1699,7 +1849,7 @@ extern "C" {
     ) -> *mut WasmEdge_FunctionInstanceContext;
 }
 extern "C" {
-    #[doc = " Get the function data field of the function instance.\n\n The function data is passed during FunctionInstance creation.\n\n \\param Cxt the WasmEdge_FunctionInstanceContext.\n\n \\returns pointer to Data, NULL if failed."]
+    #[doc = " Get the function data field of the function instance.\n\n The function data is the `Data` argument of the\n `WasmEdge_FunctionInstanceCreate()` or\n `WasmEdge_FunctionInstanceCreateBinding()` calls.\n\n \\param Cxt the WasmEdge_FunctionInstanceContext.\n\n \\returns pointer to Data, NULL if the function instance is not created by\n the C API."]
     pub fn WasmEdge_FunctionInstanceGetData(
         Cxt: *const WasmEdge_FunctionInstanceContext,
     ) -> *const ::std::os::raw::c_void;
@@ -1934,7 +2084,7 @@ pub struct WasmEdge_PluginDescriptor {
     pub ProgramOptions: *mut WasmEdge_ProgramOption,
 }
 extern "C" {
-    #[doc = " Load plugins with the default search paths.\n\n The default paths are:\n   1. The environment variable \"WASMEDGE_PLUGIN_PATH\".\n   2. The \"../plugin/\" directory related to the WasmEdge installation path.\n   3. The \"wasmedge/\" directory under the library path if WasmEdge is\n      installed under \"/usr\"."]
+    #[doc = " Load plugins with the default search paths.\n\n The default paths are:\n   1. The paths in the environment variable \"WASMEDGE_PLUGIN_PATH\",\n      separated by ':' (';' on Windows). Empty entries are ignored.\n   2. The \"../plugin/\" directory related to the library path if WasmEdge is\n      not installed under \"/usr\", or the library path itself on Windows.\n   3. The \"wasmedge/\" directory under the library path, where the plugins\n      are installed (\"../lib/wasmedge/\" on Windows).\n   4. The \".wasmedge/plugin/\" directory under the user profile on Windows."]
     pub fn WasmEdge_PluginLoadWithDefaultPaths();
 }
 extern "C" {
@@ -2224,8 +2374,8 @@ extern "C" {
     ) -> u32;
 }
 extern "C" {
-    #[doc = " Forcibly delete a registered module from the VM context.\n\n \\warning This function does not check whether other modules depend on the\n target. Deleting a module that is still in use may cause undefined behavior\n or crashes.\n\n A safer deletion API may be introduced in the future once module dependency\n management is implemented.\n\n \\param Cxt the WasmEdge_VMContext to delete the module from.\n \\param ModuleName the name of the module to delete."]
-    pub fn WasmEdge_VMForceDeleteRegisteredModule(
+    #[doc = " Unregister and trigger the deletion of a registered module from the VM.\n\n This function unregisters the module with the given name from the VM.\n The module will be safely destroyed only when there are no remaining\n dependencies from other modules\n\n \\param Cxt the WasmEdge_VMContext to delete the module from.\n \\param ModuleName the name of the module to delete."]
+    pub fn WasmEdge_VMDeleteRegisteredModule(
         Cxt: *const WasmEdge_VMContext,
         ModuleName: WasmEdge_String,
     );
@@ -2344,6 +2494,13 @@ extern "C" {
     ) -> WasmEdge_Result;
 }
 extern "C" {
+    #[doc = " Forcibly delete a registered module from the VM context.\n\n CAUTION: This function is deprecated and replaced by\n `WasmEdge_VMDeleteRegisteredModule()` API.\n\n \\param Cxt the WasmEdge_VMContext to delete the module from.\n \\param ModuleName the name of the module to delete."]
+    pub fn WasmEdge_VMForceDeleteRegisteredModule(
+        Cxt: *const WasmEdge_VMContext,
+        ModuleName: WasmEdge_String,
+    );
+}
+extern "C" {
     #[doc = " Set the force interpreter mode execution option.\n\n CAUTION: This function will be deprecated and replaced by\n `WasmEdge_ConfigureSetRunMode()` API in the future. Use\n `WasmEdge_ConfigureSetRunMode(Cxt, WasmEdge_RunMode_Interpreter)` instead.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ConfigureContext to set the boolean value.\n \\param IsForceInterpreter the boolean value to determine to forcibly run\n WASM in interpreter mode or not. Passing `false` is a no-op."]
     pub fn WasmEdge_ConfigureSetForceInterpreter(
         Cxt: *mut WasmEdge_ConfigureContext,
@@ -2353,6 +2510,14 @@ extern "C" {
 extern "C" {
     #[doc = " Get the force interpreter mode execution option.\n\n CAUTION: This function will be deprecated and replaced by\n `WasmEdge_ConfigureGetRunMode()` API in the future. Use\n `WasmEdge_ConfigureGetRunMode(Cxt) == WasmEdge_RunMode_Interpreter`\n instead.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ConfigureContext to get the boolean value.\n\n \\returns true when the configured run mode is interpreter; false otherwise."]
     pub fn WasmEdge_ConfigureIsForceInterpreter(Cxt: *const WasmEdge_ConfigureContext) -> bool;
+}
+extern "C" {
+    #[doc = " Initialize the WasmEdge_ModuleInstanceContext for the wasmedge_process\n specification.\n\n CAUTION: The wasmedge_process plug-in is removed. This function has no\n effect unless an external plug-in named `wasmedge_process` is loaded, and\n will be deleted in the future.\n\n This function will initialize the wasmedge_process host module with the\n parameters.\n\n \\param AllowedCmds the allowed command list. NULL if the\n length is 0.\n \\param CmdsLen the length of the allowed command list.\n \\param AllowAll the boolean value to allow all commands. `false` is\n recommended. If this value is `true`, the allowed command list will not\n be recorded and all commands can be executed by wasmedge_process."]
+    pub fn WasmEdge_ModuleInstanceInitWasmEdgeProcess(
+        AllowedCmds: *const *const ::std::os::raw::c_char,
+        CmdsLen: u32,
+        AllowAll: bool,
+    );
 }
 extern "C" {
     #[doc = " Register a host function that will be invoked before executing any host\n functions.\n\n There is only one pre-host-function. After calling this function, the\n previously registered host function will be replaced. This is an\n experimental feature. Use it at your own risk.\n\n This function is thread-safe.\n\n \\param Cxt the WasmEdge_ExecutorContext.\n \\param Data the host data to set for the given host function. When calling\n the Func, this pointer will be passed as the argument to the Func function.\n \\param Func the function to be invoked before executing any other host\n functions."]

@@ -2,7 +2,10 @@
 
 use super::ffi;
 use crate::{
-    instance::module::InnerInstance, types::WasmEdgeString, utils, Instance, WasmEdgeResult,
+    instance::module::InnerInstance,
+    types::WasmEdgeString,
+    utils::{self, list},
+    Instance, WasmEdgeResult,
 };
 
 use std::ffi::CString;
@@ -35,7 +38,7 @@ impl PluginManager {
     ///
     /// # Error
     ///
-    /// * If the path contains invalid characters, then an [WasmEdgeError::FoundNulByte](wasmedge_types::error::WasmEdgeError::FoundNulByte) error is returned.
+    /// * If the path contains invalid characters, then an [WasmEdgeError::FoundNulByte] error is returned.
     pub fn load_plugins(path: impl AsRef<std::path::Path>) -> WasmEdgeResult<()> {
         let c_path = utils::path_to_cstring(path.as_ref())?;
         unsafe { ffi::WasmEdge_PluginLoadFromPath(c_path.as_ptr()) }
@@ -52,7 +55,7 @@ impl PluginManager {
             .collect();
         let c_strs: Vec<*const ::std::os::raw::c_char> =
             c_args.iter().map(|x| x.as_ptr()).collect();
-        let len = c_strs.len() as u32;
+        let len = u32::try_from(c_strs.len()).expect("too many WASI-NN preloads for the C API");
         unsafe { ffi::WasmEdge_PluginInitWASINN(c_strs.as_ptr(), len) }
     }
 
@@ -64,12 +67,8 @@ impl PluginManager {
     /// Returns the names of all loaded plugins.
     pub fn names() -> Vec<String> {
         let count = Self::count();
-        let mut names = Vec::with_capacity(count as usize);
-
-        unsafe {
-            ffi::WasmEdge_PluginListPlugins(names.as_mut_ptr(), count);
-            names.set_len(count as usize);
-        };
+        // another thread can load plug-ins after the count
+        let names = unsafe { list(count, |ptr, len| ffi::WasmEdge_PluginListPlugins(ptr, len)) };
 
         names.into_iter().map(|x| x.into()).collect::<Vec<String>>()
     }
@@ -82,7 +81,7 @@ impl PluginManager {
     ///
     /// # Error
     ///
-    /// If not found the plugin, then return [PluginError::NotFound](wasmedge_types::error::PluginError::NotFound) error.
+    /// If not found the plugin, then return [PluginError::NotFound] error.
     pub fn find(name: impl AsRef<str>) -> WasmEdgeResult<Plugin> {
         let plugin_name: WasmEdgeString = name.as_ref().into();
 
@@ -113,6 +112,13 @@ impl PluginManager {
     /// * `allowed_cmds` - A white list of commands.
     ///
     /// * `allowed` - Determines if wasmedge_process is allowed to execute all commands on the white list.
+    ///
+    /// WasmEdge 0.18 removed the `wasmedge_process` plug-in. This function only configures a
+    /// `wasmedge_process` plug-in that is already loaded, and does nothing otherwise.
+    #[deprecated(
+        since = "0.22.0",
+        note = "WasmEdge 0.18 removed the wasmedge_process plug-in; this function only configures a wasmedge_process plug-in that is already loaded"
+    )]
     #[cfg(all(
         target_os = "linux",
         feature = "wasmedge_process",
@@ -136,15 +142,11 @@ impl PluginManager {
             None => vec![],
         };
         let mut p_cmds: Vec<_> = cstr_cmds.iter().map(|x| x.as_ptr()).collect();
-        let p_cmds_len = p_cmds.len();
+        let p_cmds_len = u32::try_from(p_cmds.len()).expect("too many commands for the C API");
         p_cmds.push(std::ptr::null());
 
         unsafe {
-            ffi::WasmEdge_ModuleInstanceInitWasmEdgeProcess(
-                p_cmds.as_ptr(),
-                p_cmds_len as u32,
-                allowed,
-            )
+            ffi::WasmEdge_ModuleInstanceInitWasmEdgeProcess(p_cmds.as_ptr(), p_cmds_len, allowed)
         }
     }
 }
@@ -169,12 +171,11 @@ impl Plugin {
     /// Returns the names of all module instances in this plugin.
     pub fn mod_names(&self) -> Vec<String> {
         let count = self.mod_count();
-        let mut names = Vec::with_capacity(count as usize);
-
-        unsafe {
-            ffi::WasmEdge_PluginListModule(self.inner.0, names.as_mut_ptr(), count);
-            names.set_len(count as usize);
-        }
+        let names = unsafe {
+            list(count, |ptr, len| {
+                ffi::WasmEdge_PluginListModule(self.inner.0, ptr, len)
+            })
+        };
 
         names.into_iter().map(|x| x.into()).collect::<Vec<String>>()
     }
@@ -187,7 +188,7 @@ impl Plugin {
     ///
     /// # Error
     ///
-    /// If failed to return the plugin module instance, then return [PluginError::Create](wasmedge_types::error::PluginError::Create) error.
+    /// If failed to return the plugin module instance, then return [PluginError::Create] error.
     pub fn mod_instance(&self, name: impl AsRef<str>) -> WasmEdgeResult<Instance> {
         let mod_name: WasmEdgeString = name.as_ref().into();
 
@@ -453,6 +454,10 @@ impl PluginDescriptor {
         // module description
         let desc = std::ffi::CString::new(desc.as_ref()).map_err(WasmEdgeError::FoundNulByte)?;
 
+        // the C API counts the descriptors in u32
+        let count = u32::try_from(self.module_descriptors.len() + 1).map_err(|_| {
+            WasmEdgeError::Operation("too many module descriptors for the C API".into())
+        })?;
         self.module_descriptors
             .push(ffi::WasmEdge_ModuleDescriptor {
                 Name: name.as_ptr(),
@@ -461,7 +466,7 @@ impl PluginDescriptor {
             });
         self.module_descriptors_name_desc.push((name, desc));
 
-        self.inner.ModuleCount = self.module_descriptors.len() as u32;
+        self.inner.ModuleCount = count;
         self.inner.ModuleDescriptions = self.module_descriptors.as_mut_ptr();
 
         Ok(self)
@@ -477,6 +482,10 @@ impl PluginDescriptor {
 
         let desc = std::ffi::CString::new(desc.as_ref()).map_err(WasmEdgeError::FoundNulByte)?;
 
+        // the C API counts the options in u32
+        let count = u32::try_from(self.program_options.len() + 1).map_err(|_| {
+            WasmEdgeError::Operation("too many program options for the C API".into())
+        })?;
         self.program_options.push(ffi::WasmEdge_ProgramOption {
             Name: name.as_ptr(),
             Description: desc.as_ptr(),
@@ -486,7 +495,7 @@ impl PluginDescriptor {
         });
         self.program_options_name_desc.push((name, desc));
 
-        self.inner.ProgramOptionCount = self.program_options.len() as u32;
+        self.inner.ProgramOptionCount = count;
         self.inner.ProgramOptions = self.program_options.as_mut_ptr();
 
         Ok(self)
@@ -505,61 +514,6 @@ pub type PluginModule = Instance;
 
 #[cfg(test)]
 mod tests {
-
-    #[cfg(all(
-        target_os = "linux",
-        feature = "wasmedge_process",
-        not(feature = "static")
-    ))]
-    #[test]
-    #[ignore]
-    fn test_plugin_wasmedge_process() {
-        use crate::AsInstance;
-
-        use super::*;
-
-        PluginManager::load_plugins_from_default_paths();
-        assert!(PluginManager::count() >= 1);
-        assert!(PluginManager::names()
-            .iter()
-            .any(|x| x == "wasmedge_process"));
-
-        // get `wasmedge_process` plugin
-        let result = PluginManager::find("wasmedge_process");
-        assert!(result.is_ok());
-        let plugin = result.unwrap();
-        assert_eq!(plugin.name(), "wasmedge_process");
-        assert_eq!(plugin.mod_count(), 1);
-        assert!(plugin.mod_names().iter().any(|x| x == "wasmedge_process"));
-
-        // get module instance from plugin
-        let result = plugin.mod_instance("wasmedge_process");
-        assert!(result.is_ok());
-        let instance = result.unwrap();
-
-        assert_eq!(instance.name().unwrap(), "wasmedge_process");
-        assert_eq!(instance.func_len(), 11);
-        assert_eq!(
-            instance.func_names().unwrap(),
-            [
-                "wasmedge_process_add_arg",
-                "wasmedge_process_add_env",
-                "wasmedge_process_add_stdin",
-                "wasmedge_process_get_exit_code",
-                "wasmedge_process_get_stderr",
-                "wasmedge_process_get_stderr_len",
-                "wasmedge_process_get_stdout",
-                "wasmedge_process_get_stdout_len",
-                "wasmedge_process_run",
-                "wasmedge_process_set_prog_name",
-                "wasmedge_process_set_timeout",
-            ]
-        );
-        assert_eq!(instance.mem_len(), 0);
-        assert_eq!(instance.table_len(), 0);
-        assert_eq!(instance.global_len(), 0);
-    }
-
     #[cfg(all(target_os = "linux", feature = "wasi_crypto", not(feature = "static")))]
     #[test]
     fn test_plugin_wasi_crypto() {

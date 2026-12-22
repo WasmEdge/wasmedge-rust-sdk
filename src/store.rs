@@ -55,8 +55,6 @@ impl<'inst, T: AsInstance + ?Sized> Store<'inst, T> {
     ///
     /// # Arguments
     ///
-    /// * `executor` - The [executor](crate::Executor) that runs the host functions in this [store](crate::Store).
-    ///
     /// * `module` - The validated [module](crate::Module) to be registered.
     ///
     /// # Error

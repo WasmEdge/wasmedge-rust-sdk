@@ -1,12 +1,11 @@
 //! Defines WasmEdge AST Module, Export, and Import structs.
 
 use super::ffi;
-use crate::{types::WasmEdgeLimit, WasmEdgeResult};
+use crate::{types::WasmEdgeLimit, utils::list, WasmEdgeResult};
 use std::{borrow::Cow, ffi::CStr};
 use wasmedge_types::{
     error::{ExportError, ImportError, WasmEdgeError},
-    ExternalInstanceType, FuncType, GlobalType, MemoryType, Mutability, RefType, TableType,
-    ValType,
+    ExternalInstanceType, FuncType, GlobalType, Mutability, RefType, ValType,
 };
 
 /// Defines compiled in-memory representation of an input WASM binary.
@@ -33,11 +32,11 @@ impl Module {
     /// Returns the types of wasm imports in the [Module].
     pub fn imports(&self) -> Vec<ImportType<'_>> {
         let size = self.count_of_imports();
-        let mut returns = Vec::with_capacity(size as usize);
-        unsafe {
-            ffi::WasmEdge_ASTModuleListImports(self.inner.0, returns.as_mut_ptr(), size);
-            returns.set_len(size as usize);
-        }
+        let returns = unsafe {
+            list(size, |ptr, len| {
+                ffi::WasmEdge_ASTModuleListImports(self.inner.0, ptr, len)
+            })
+        };
 
         returns
             .into_iter()
@@ -56,11 +55,11 @@ impl Module {
     /// Returns the types of wasm exports in the [Module].
     pub fn export(&self) -> Vec<ExportType<'_>> {
         let size = self.count_of_exports();
-        let mut returns = Vec::with_capacity(size as usize);
-        unsafe {
-            ffi::WasmEdge_ASTModuleListExports(self.inner.0, returns.as_mut_ptr(), size);
-            returns.set_len(size as usize);
-        }
+        let returns = unsafe {
+            list(size, |ptr, len| {
+                ffi::WasmEdge_ASTModuleListExports(self.inner.0, ptr, len)
+            })
+        };
 
         returns
             .into_iter()
@@ -115,33 +114,23 @@ impl ImportType<'_> {
                     )))),
                     false => {
                         // get types of the arguments
-                        let args_len = unsafe {
-                            ffi::WasmEdge_FunctionTypeGetParametersLength(ctx_func_ty) as usize
+                        let args_len =
+                            unsafe { ffi::WasmEdge_FunctionTypeGetParametersLength(ctx_func_ty) };
+                        let args = unsafe {
+                            list(args_len, |ptr, len| {
+                                ffi::WasmEdge_FunctionTypeGetParameters(ctx_func_ty, ptr, len)
+                            })
                         };
-                        let mut args = Vec::with_capacity(args_len);
-                        unsafe {
-                            ffi::WasmEdge_FunctionTypeGetParameters(
-                                ctx_func_ty,
-                                args.as_mut_ptr(),
-                                args_len as u32,
-                            );
-                            args.set_len(args_len);
-                        }
                         let args: Vec<ValType> = args.into_iter().map(Into::into).collect();
 
                         // get types of the returns
-                        let returns_len = unsafe {
-                            ffi::WasmEdge_FunctionTypeGetReturnsLength(ctx_func_ty) as usize
+                        let returns_len =
+                            unsafe { ffi::WasmEdge_FunctionTypeGetReturnsLength(ctx_func_ty) };
+                        let returns = unsafe {
+                            list(returns_len, |ptr, len| {
+                                ffi::WasmEdge_FunctionTypeGetReturns(ctx_func_ty, ptr, len)
+                            })
                         };
-                        let mut returns = Vec::with_capacity(returns_len);
-                        unsafe {
-                            ffi::WasmEdge_FunctionTypeGetReturns(
-                                ctx_func_ty,
-                                returns.as_mut_ptr(),
-                                returns_len as u32,
-                            );
-                            returns.set_len(returns_len);
-                        }
                         let returns: Vec<ValType> = returns.into_iter().map(Into::into).collect();
 
                         Ok(ExternalInstanceType::Func(FuncType::new(args, returns)))
@@ -183,11 +172,7 @@ impl ImportType<'_> {
                         let limit = unsafe { ffi::WasmEdge_MemoryTypeGetLimit(ctx_mem_ty) };
                         let limit = WasmEdgeLimit::from_context(limit);
 
-                        Ok(ExternalInstanceType::Memory(MemoryType::new(
-                            limit.min(),
-                            limit.max(),
-                            limit.shared(),
-                        )?))
+                        Ok(ExternalInstanceType::Memory(limit.memory_type()?))
                     }
                 }
             }
@@ -208,11 +193,7 @@ impl ImportType<'_> {
                         let limit = unsafe { ffi::WasmEdge_TableTypeGetLimit(ctx_tab_ty) };
                         let limit = WasmEdgeLimit::from_context(limit);
 
-                        Ok(ExternalInstanceType::Table(TableType::new(
-                            elem_ty,
-                            limit.min(),
-                            limit.max(),
-                        )))
+                        Ok(ExternalInstanceType::Table(limit.table_type(elem_ty)))
                     }
                 }
             }
@@ -273,33 +254,23 @@ impl ExportType<'_> {
                     )))),
                     false => {
                         // get types of the arguments
-                        let args_len = unsafe {
-                            ffi::WasmEdge_FunctionTypeGetParametersLength(ctx_func_ty) as usize
+                        let args_len =
+                            unsafe { ffi::WasmEdge_FunctionTypeGetParametersLength(ctx_func_ty) };
+                        let args = unsafe {
+                            list(args_len, |ptr, len| {
+                                ffi::WasmEdge_FunctionTypeGetParameters(ctx_func_ty, ptr, len)
+                            })
                         };
-                        let mut args = Vec::with_capacity(args_len);
-                        unsafe {
-                            ffi::WasmEdge_FunctionTypeGetParameters(
-                                ctx_func_ty,
-                                args.as_mut_ptr(),
-                                args_len as u32,
-                            );
-                            args.set_len(args_len);
-                        }
                         let args: Vec<ValType> = args.into_iter().map(Into::into).collect();
 
                         // get types of the returns
-                        let returns_len = unsafe {
-                            ffi::WasmEdge_FunctionTypeGetReturnsLength(ctx_func_ty) as usize
+                        let returns_len =
+                            unsafe { ffi::WasmEdge_FunctionTypeGetReturnsLength(ctx_func_ty) };
+                        let returns = unsafe {
+                            list(returns_len, |ptr, len| {
+                                ffi::WasmEdge_FunctionTypeGetReturns(ctx_func_ty, ptr, len)
+                            })
                         };
-                        let mut returns = Vec::with_capacity(returns_len);
-                        unsafe {
-                            ffi::WasmEdge_FunctionTypeGetReturns(
-                                ctx_func_ty,
-                                returns.as_mut_ptr(),
-                                returns_len as u32,
-                            );
-                            returns.set_len(returns_len);
-                        }
                         let returns: Vec<ValType> = returns.into_iter().map(Into::into).collect();
 
                         Ok(ExternalInstanceType::Func(FuncType::new(args, returns)))
@@ -323,11 +294,7 @@ impl ExportType<'_> {
                         let limit = unsafe { ffi::WasmEdge_TableTypeGetLimit(ctx_tab_ty) };
                         let limit = WasmEdgeLimit::from_context(limit);
 
-                        Ok(ExternalInstanceType::Table(TableType::new(
-                            elem_ty,
-                            limit.min(),
-                            limit.max(),
-                        )))
+                        Ok(ExternalInstanceType::Table(limit.table_type(elem_ty)))
                     }
                 }
             }
@@ -343,11 +310,7 @@ impl ExportType<'_> {
                         let limit = unsafe { ffi::WasmEdge_MemoryTypeGetLimit(ctx_mem_ty) };
                         let limit = WasmEdgeLimit::from_context(limit);
 
-                        Ok(ExternalInstanceType::Memory(MemoryType::new(
-                            limit.min(),
-                            limit.max(),
-                            limit.shared(),
-                        )?))
+                        Ok(ExternalInstanceType::Memory(limit.memory_type()?))
                     }
                 }
             }
@@ -399,7 +362,58 @@ mod tests {
         sync::{Arc, Mutex},
         thread,
     };
-    use wasmedge_types::{ExternalInstanceType, Mutability, RefType, ValType};
+    use wasmedge_types::{
+        wat2wasm, ExternalInstanceType, MemoryType, Mutability, RefType, TableType, ValType,
+    };
+
+    #[test]
+    fn test_module_64bit_limits() -> Result<(), Box<dyn std::error::Error>> {
+        // memory64 is on by default; its limits do not fit u32
+        let wasm = wat2wasm(
+            br#"(module
+                (import "env" "mem" (memory i64 1 0x100000001))
+                (import "env" "tab" (table i64 1 0x100000001 funcref))
+                (memory (export "mem") i64 2 0x100000002)
+                (table (export "tab") i64 2 0x100000002 funcref)
+                (memory (export "mem32") 3 4))"#,
+        )?;
+        let module = Loader::create(None)?.from_bytes(wasm)?;
+
+        let import_tys: Vec<_> = module
+            .imports()
+            .iter()
+            .map(|import| import.ty())
+            .collect::<Result<_, _>>()?;
+        assert_eq!(
+            import_tys,
+            [
+                ExternalInstanceType::Memory(MemoryType::new_64bit(1, Some(0x100000001), false)?),
+                ExternalInstanceType::Table(TableType::new_64bit(
+                    RefType::FuncRef,
+                    1,
+                    Some(0x100000001)
+                )),
+            ]
+        );
+        let export_tys: Vec<_> = module
+            .export()
+            .iter()
+            .map(|export| export.ty())
+            .collect::<Result<_, _>>()?;
+        assert_eq!(
+            export_tys,
+            [
+                ExternalInstanceType::Memory(MemoryType::new_64bit(2, Some(0x100000002), false)?),
+                ExternalInstanceType::Table(TableType::new_64bit(
+                    RefType::FuncRef,
+                    2,
+                    Some(0x100000002)
+                )),
+                ExternalInstanceType::Memory(MemoryType::new(3, Some(4), false)?),
+            ]
+        );
+        Ok(())
+    }
 
     #[ignore = "need to update `import.wat`"]
     #[test]

@@ -509,7 +509,7 @@ mod tests {
         assert!(result.is_ok());
         let host_func = result.unwrap();
         // add host function "print"
-        import.add_func("print", host_func);
+        import.add_func("print", host_func).unwrap();
         import
     }
 

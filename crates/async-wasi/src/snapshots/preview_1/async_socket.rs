@@ -722,6 +722,7 @@ pub mod addrinfo {
         env::Errno,
         WasiCtx,
     };
+    use bytemuck::{Pod, Zeroable};
 
     #[allow(dead_code)]
     #[derive(Copy, Clone, Debug)]
@@ -732,27 +733,39 @@ pub mod addrinfo {
         Inet6,
     }
 
-    #[derive(Debug, Clone)]
+    // A guest stores these structs, so their family fields are bytes: a byte that is not an
+    // AddressFamily would be an invalid enum.
+    #[derive(Debug, Clone, Copy, Pod, Zeroable)]
     #[repr(C)]
     pub struct WasiSockaddr {
-        pub family: AddressFamily,
+        /// An [AddressFamily].
+        pub family: u8,
+        pub __pad0: [u8; 3],
         pub sa_data_len: u32,
         pub sa_data: u32, //*mut u8,
     }
 
-    #[derive(Debug, Clone)]
+    #[derive(Debug, Clone, Copy, Pod, Zeroable)]
     #[repr(C, packed(4))]
     pub struct WasiAddrinfo {
         pub ai_flags: u16,
-        pub ai_family: AddressFamily,
+        /// An [AddressFamily].
+        pub ai_family: u8,
         pub ai_socktype: u8,
         pub ai_protocol: u8,
+        pub __pad0: [u8; 3],
         pub ai_addrlen: u32,
         pub ai_addr: u32,      //*mut WasiSockaddr,
         pub ai_canonname: u32, //*mut u8,
         pub ai_canonnamelen: u32,
         pub ai_next: u32, //*mut WasiAddrinfo,
     }
+
+    // The `__pad` fields fill the padding of the WASI layouts, so these sizes do not change.
+    const _: () = {
+        assert!(std::mem::size_of::<WasiSockaddr>() == 12);
+        assert!(std::mem::size_of::<WasiAddrinfo>() == 28);
+    };
 
     pub fn sock_getaddrinfo<M: Memory>(
         _ctx: &mut WasiCtx,
@@ -788,7 +801,7 @@ pub mod addrinfo {
             addr_info.ai_addrlen = 4;
             let wasi_addr_ptr: WasmPtr<WasiSockaddr> = (addr_info.ai_addr as usize).into();
             let wasi_addr = mem.mut_data(wasi_addr_ptr)?;
-            wasi_addr.family = AddressFamily::Inet4;
+            wasi_addr.family = AddressFamily::Inet4 as u8;
             let sa_data_ptr: WasmPtr<u8> = (wasi_addr.sa_data as usize).into();
             let sa_data_len = wasi_addr.sa_data_len;
             let sa_data = mem.mut_slice(sa_data_ptr, sa_data_len as usize)?;

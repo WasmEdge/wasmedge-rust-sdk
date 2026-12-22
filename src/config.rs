@@ -112,6 +112,7 @@ impl ConfigBuilder {
         }
         if let Some(runtim_config) = self.runtime_config {
             inner.set_max_memory_pages(runtim_config.max_memory_pages);
+            inner.set_max_stack_size(runtim_config.max_stack_size);
             inner.allow_afunix(runtim_config.allow_afunix);
         }
 
@@ -162,8 +163,13 @@ pub struct Config {
 }
 impl Config {
     /// Returns the number of the memory pages available.
-    pub fn max_memory_pages(&self) -> u32 {
+    pub fn max_memory_pages(&self) -> u64 {
         self.inner.get_max_memory_pages()
+    }
+
+    /// Returns the stack size limit in bytes, where 0 selects the engine default.
+    pub fn max_stack_size(&self) -> u64 {
+        self.inner.get_max_stack_size()
     }
 
     /// Checks if the ImportExportMutGlobals option turns on or not.
@@ -424,7 +430,7 @@ pub struct CommonConfigOptions {
 impl CommonConfigOptions {
     /// Creates a new instance of [CommonConfigOptions].
     ///
-    /// The default options match the default proposal set of WasmEdge 0.17.1, which enables all
+    /// The default options match the default proposal set of WasmEdge 0.18.2, which enables all
     /// the proposals of the WebAssembly 3.0 standard:
     /// * mutable_globals: true,
     /// * non_trap_conversions: true,
@@ -776,7 +782,12 @@ impl CommonConfigOptions {
     ///
     /// Since WasmEdge 0.17.0, only [RunMode::Aot] loads the AOT custom sections from a universal
     /// WASM file or `dlopen`s a shared-library WASM artifact; in the other modes, the AOT data is
-    /// ignored and the WASM runs in the selected engine.
+    /// ignored. Since WasmEdge 0.17.2, the other modes reject shared-library WASM artifacts
+    /// instead of reloading their embedded WASM.
+    ///
+    /// JIT support is not designed yet: WasmEdge compiles in [RunMode::Jit] only through its VM
+    /// API (`WasmEdge_VM*`), which this SDK does not use, so the WASM is interpreted in that mode.
+    /// The mode is deprecated because it cannot be used until that support is designed.
     ///
     /// # Argument
     ///
@@ -791,7 +802,7 @@ impl CommonConfigOptions {
 impl Default for CommonConfigOptions {
     /// Creates a new default instance of [CommonConfigOptions].
     ///
-    /// The default options match the default proposal set of WasmEdge 0.17.1, which enables all
+    /// The default options match the default proposal set of WasmEdge 0.18.2, which enables all
     /// the proposals of the WebAssembly 3.0 standard:
     /// * mutable_globals: true,
     /// * non_trap_conversions: true,
@@ -938,14 +949,16 @@ impl Default for CompilerConfigOptions {
 ///
 /// [RuntimeConfigOptions] is used to set the runtime configuration options, which are
 ///
-/// - `maximum_memory_page` limits the page size of [Memory](crate::Memory). This option is only effective to
-///   [Executor](crate::Executor).
+/// - `max_memory_pages` limits the pages, of 64 KiB each, that a memory instance may hold.
 ///
 /// - `allow_afunix` allows the use of `AF_UNIX` sockets in the WASI socket implementation.
+///
+/// - `max_stack_size` limits the bytes of stack that one execution may use.
 #[derive(Debug, Clone, Copy)]
 pub struct RuntimeConfigOptions {
-    max_memory_pages: u32,
+    max_memory_pages: u64,
     allow_afunix: bool,
+    max_stack_size: u64,
 }
 impl RuntimeConfigOptions {
     /// Creates a new instance of [RuntimeConfigOptions].
@@ -953,10 +966,12 @@ impl RuntimeConfigOptions {
     /// The default options are:
     /// * max_memory_pages: 65536,
     /// * allow_afunix: false,
+    /// * max_stack_size: 0, the engine default,
     pub fn new() -> Self {
         Self {
             max_memory_pages: 65536,
             allow_afunix: false,
+            max_stack_size: 0,
         }
     }
 
@@ -965,7 +980,7 @@ impl RuntimeConfigOptions {
     /// # Argument
     ///
     /// - `count` specifies the page count (64KB per page).
-    pub fn max_memory_pages(self, count: u32) -> Self {
+    pub fn max_memory_pages(self, count: u64) -> Self {
         Self {
             max_memory_pages: count,
             ..self
@@ -980,6 +995,23 @@ impl RuntimeConfigOptions {
     pub fn allow_afunix(self, enable: bool) -> Self {
         Self {
             allow_afunix: enable,
+            ..self
+        }
+    }
+
+    /// Limits the bytes of stack that one execution may use; going past the limit traps with
+    /// [CallStackExhausted](wasmedge_types::error::CoreExecutionError::CallStackExhausted). By
+    /// default, the limit is 0, which selects the engine default: 8 MiB in the interpreter, which
+    /// counts its own value stack and frames, and 512 KiB of native stack for AOT-compiled code.
+    /// [u64::MAX] removes the limit, but then async calls fail: they run on a stack of their own
+    /// that has to hold the whole limit, since WasmEdge cannot tell where that stack ends.
+    ///
+    /// # Argument
+    ///
+    /// - `size` specifies the stack size limit in bytes, or 0 for the engine default.
+    pub fn max_stack_size(self, size: u64) -> Self {
+        Self {
+            max_stack_size: size,
             ..self
         }
     }
@@ -1052,14 +1084,14 @@ impl StatisticsConfigOptions {
 mod proposal_tests {
     use super::*;
 
-    /// The default configuration must match the default proposal set of WasmEdge 0.17.1.
+    /// The default configuration must match the default proposal set of WasmEdge 0.18.2.
     #[test]
     fn test_config_defaults_match_runtime() {
         let config = ConfigBuilder::new(CommonConfigOptions::default())
             .build()
             .unwrap();
 
-        // enabled by default in WasmEdge 0.17.1
+        // enabled by default in WasmEdge 0.18.2
         assert!(config.mutable_globals_enabled());
         assert!(config.non_trap_conversions_enabled());
         assert!(config.sign_extension_operators_enabled());
@@ -1076,7 +1108,7 @@ mod proposal_tests {
         assert!(config.exception_handling_enabled());
         assert!(config.memory64_enabled());
 
-        // disabled by default in WasmEdge 0.17.1
+        // disabled by default in WasmEdge 0.18.2
         assert!(!config.threads_enabled());
         assert!(!config.annotations_enabled());
         assert!(!config.component_model_enabled());
@@ -1084,6 +1116,7 @@ mod proposal_tests {
 
         assert_eq!(config.run_mode(), RunMode::Interpreter);
         assert_eq!(config.max_memory_pages(), 65536);
+        assert_eq!(config.max_stack_size(), 0);
 
         // the built defaults must be identical to a fresh runtime configuration
         let runtime_defaults = sys::Config::create().unwrap();
@@ -1153,6 +1186,10 @@ mod proposal_tests {
         assert_eq!(
             config.allow_afunix_enabled(),
             runtime_defaults.allow_afunix_enabled()
+        );
+        assert_eq!(
+            config.max_stack_size(),
+            runtime_defaults.get_max_stack_size()
         );
     }
 
@@ -1231,7 +1268,7 @@ mod proposal_tests {
         assert!(!config.gc_enabled());
         assert!(!config.memory64_enabled());
 
-        // WASM 3.0: matches the WasmEdge 0.17.1 defaults
+        // WASM 3.0: matches the WasmEdge 0.18.2 defaults
         let config =
             ConfigBuilder::new(CommonConfigOptions::from_wasm_standard(WasmStandard::Wasm3))
                 .build()
@@ -1344,7 +1381,9 @@ mod tests {
             .measure_cost(true)
             .measure_time(true);
 
-        let runtime_options = RuntimeConfigOptions::default().max_memory_pages(1024);
+        let runtime_options = RuntimeConfigOptions::default()
+            .max_memory_pages(1024)
+            .max_stack_size(1 << 20);
 
         let result = ConfigBuilder::new(common_options)
             .with_statistics_config(stat_options)
@@ -1379,6 +1418,7 @@ mod tests {
 
         // check runtime config options
         assert_eq!(config.max_memory_pages(), 1024);
+        assert_eq!(config.max_stack_size(), 1 << 20);
     }
 
     #[test]
@@ -1414,5 +1454,13 @@ mod tests {
         );
         assert!(!config.time_measuring_enabled());
         assert_eq!(config_copied.max_memory_pages(), 1024);
+
+        // a page count past u32, which memory64 can use
+        let runtime_config = RuntimeConfigOptions::default().max_memory_pages(1 << 32);
+        let config = ConfigBuilder::new(CommonConfigOptions::default())
+            .with_runtime_config(runtime_config)
+            .build()
+            .unwrap();
+        assert_eq!(config.max_memory_pages(), 1 << 32);
     }
 }

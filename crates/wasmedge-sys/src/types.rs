@@ -1,31 +1,55 @@
 //! Defines the WebAssembly primitive types.
 
-use crate::{ffi, instance::function::AsFunc, FuncRef, Function};
+use crate::{ffi, instance::function::AsFunc, FuncRef, Function, WasmEdgeResult};
 use core::ffi::c_void;
-use std::ffi::CString;
-use wasmedge_types::ValType;
+use wasmedge_types::{MemoryType, RefType, TableType, ValType};
 
 #[derive(Debug, Clone)]
 pub(crate) struct WasmEdgeLimit {
-    min: u32,
-    max: Option<u32>,
+    min: u64,
+    max: Option<u64>,
     shared: bool,
+    is_64bit: bool,
 }
 impl WasmEdgeLimit {
-    pub(crate) fn new(min: u32, max: Option<u32>, shared: bool) -> Self {
-        Self { min, max, shared }
+    pub(crate) fn new(min: u64, max: Option<u64>, shared: bool, is_64bit: bool) -> Self {
+        Self {
+            min,
+            max,
+            shared,
+            is_64bit,
+        }
     }
 
-    pub(crate) fn min(&self) -> u32 {
+    #[cfg(test)]
+    pub(crate) fn min(&self) -> u64 {
         self.min
     }
 
-    pub(crate) fn max(&self) -> Option<u32> {
+    #[cfg(test)]
+    pub(crate) fn max(&self) -> Option<u64> {
         self.max
     }
 
-    pub(crate) fn shared(&self) -> bool {
-        self.shared
+    #[cfg(test)]
+    pub(crate) fn is_64bit(&self) -> bool {
+        self.is_64bit
+    }
+
+    /// Returns the type of a memory with this limit.
+    pub(crate) fn memory_type(&self) -> WasmEdgeResult<MemoryType> {
+        match self.is_64bit {
+            true => MemoryType::new_64bit(self.min, self.max, self.shared),
+            false => MemoryType::new(self.min, self.max, self.shared),
+        }
+    }
+
+    /// Returns the type of a table of `elem_ty` elements with this limit.
+    pub(crate) fn table_type(&self, elem_ty: RefType) -> TableType {
+        match self.is_64bit {
+            true => TableType::new_64bit(elem_ty, self.min, self.max),
+            false => TableType::new(elem_ty, self.min, self.max),
+        }
     }
 }
 impl WasmEdgeLimit {
@@ -37,13 +61,10 @@ impl WasmEdgeLimit {
     pub(crate) fn to_context(&self) -> *mut ffi::WasmEdge_LimitContext {
         unsafe {
             match self.max {
-                Some(max) => ffi::WasmEdge_LimitCreateWithMax(
-                    self.min as u64,
-                    max as u64,
-                    false, // Is64Bit — wasm32 only for now
-                    self.shared,
-                ),
-                None => ffi::WasmEdge_LimitCreate(self.min as u64, false),
+                Some(max) => {
+                    ffi::WasmEdge_LimitCreateWithMax(self.min, max, self.is_64bit, self.shared)
+                }
+                None => ffi::WasmEdge_LimitCreate(self.min, self.is_64bit),
             }
         }
     }
@@ -51,14 +72,15 @@ impl WasmEdgeLimit {
     /// Construct from a borrowed `WasmEdge_LimitContext` (does NOT delete).
     pub(crate) fn from_context(ctx: *const ffi::WasmEdge_LimitContext) -> Self {
         unsafe {
-            let min = ffi::WasmEdge_LimitGetMin(ctx) as u32;
+            let min = ffi::WasmEdge_LimitGetMin(ctx);
             let max = if ffi::WasmEdge_LimitHasMax(ctx) {
-                Some(ffi::WasmEdge_LimitGetMax(ctx) as u32)
+                Some(ffi::WasmEdge_LimitGetMax(ctx))
             } else {
                 None
             };
             let shared = ffi::WasmEdge_LimitIsShared(ctx);
-            Self { min, max, shared }
+            let is_64bit = ffi::WasmEdge_LimitIs64Bit(ctx);
+            Self::new(min, max, shared, is_64bit)
         }
     }
 }
@@ -98,17 +120,11 @@ impl WasmEdgeString {
 }
 impl<T: AsRef<str>> From<T> for WasmEdgeString {
     fn from(s: T) -> Self {
-        let ctx = if s.as_ref().contains('\0') {
-            let buffer = s.as_ref().as_bytes();
-            unsafe {
-                ffi::WasmEdge_StringCreateByBuffer(buffer.as_ptr() as *const _, buffer.len() as u32)
-            }
-        } else {
-            let cs = CString::new(s.as_ref()).expect(
-                "Failed to create a CString: the supplied bytes contain an internal 0 byte",
-            );
-            unsafe { ffi::WasmEdge_StringCreateByCString(cs.as_ptr()) }
-        };
+        // The C API takes the length as u32. Its C-string constructor truncates the length too,
+        // so pass the buffer with its length checked here.
+        let bytes = s.as_ref().as_bytes();
+        let len = u32::try_from(bytes.len()).expect("a WasmEdge string is at most u32::MAX bytes");
+        let ctx = unsafe { ffi::WasmEdge_StringCreateByBuffer(bytes.as_ptr() as *const _, len) };
 
         Self {
             inner: InnerWasmEdgeString(ctx),
@@ -288,9 +304,9 @@ impl WasmValue {
         unsafe { ffi::WasmEdge_ValueIsNullRef(self.ctx) }
     }
 
-    /// Creates a [WasmValue] from a [FuncRef](crate::FuncRef).
+    /// Creates a [WasmValue] from a [FuncRef].
     ///
-    /// Notice that the [WasmValue]s generated from [FuncRef](crate::FuncRef)s are only meaningful when the `bulk_memory_operations` or `reference_types` option is enabled in the [Config](crate::Config).
+    /// Notice that the [WasmValue]s generated from [FuncRef]s are only meaningful when the `bulk_memory_operations` or `reference_types` option is enabled in the [Config](crate::Config).
     ///
     /// # Argument
     ///
@@ -584,6 +600,16 @@ mod tests {
         });
 
         handle.join().unwrap();
+    }
+
+    #[test]
+    #[cfg(all(unix, target_pointer_width = "64"))]
+    #[should_panic(expected = "at most u32::MAX bytes")]
+    fn test_types_string_past_u32() {
+        // SAFETY: zero bytes are valid UTF-8, and their pages are never touched
+        let s = unsafe { String::from_utf8_unchecked(vec![0u8; (1 << 32) + 1]) };
+        // the C API takes the length as u32, which must not wrap around to 1 byte
+        let _ = WasmEdgeString::from(&s);
     }
 
     #[test]

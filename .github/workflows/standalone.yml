@@ -90,7 +90,8 @@ jobs:
 
       - name: Run in the standalone mode
         run: |
-          export LLVM_DIR="$(brew --prefix llvm)/lib/cmake/llvm"
+          LLVM_DIR="$(brew --prefix llvm)/lib/cmake/llvm"
+          export LLVM_DIR
           export CC=clang
           export CXX=clang++
           export DYLD_LIBRARY_PATH=$HOME/.wasmedge/lib

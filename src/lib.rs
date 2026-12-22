@@ -25,6 +25,7 @@
 //!
 //! | wasmedge-sdk  | WasmEdge lib  | wasmedge-sys  | wasmedge-types| wasmedge-macro| async-wasi|
 //! | :-----------: | :-----------: | :-----------: | :-----------: | :-----------: | :-------: |
+//! | 0.18.2        | 0.18.2        | 0.22.0        | 0.7.0         | 0.6.1         | 0.3.0     |
 //! | 0.17.1        | 0.17.1        | 0.21.0        | 0.6.1         | 0.6.1         | 0.2.2     |
 //! | 0.16.1        | 0.16.1        | 0.20.0        | 0.6.0         | 0.6.1         | 0.2.1     |
 //! | 0.14.1        | 0.14.1        | 0.19.4        | 0.6.0         | 0.6.1         | 0.2.1     |
@@ -69,7 +70,7 @@
 //!
 //! | os    | libc    | architecture        | linking type    |
 //! | :---: | :-----: | :-----------------: | :-------------: |
-//! | macos | -       | `x86_64`, `aarch64` | dynamic         |
+//! | macos | -       | `aarch64`           | static, dynamic |
 //! | linux | `glibc` | `x86_64`, `aarch64` | static, dynamic |
 //! | linux | `musl`  | `x86_64`, `aarch64` | static          |
 //!
@@ -101,10 +102,6 @@
 #[cfg_attr(docsrs, doc(cfg(feature = "aot")))]
 mod compiler;
 pub mod config;
-
-// #[cfg(feature = "dock")]
-// pub mod dock;
-
 mod import;
 mod instance;
 #[doc(hidden)]
@@ -144,11 +141,16 @@ pub use store::Store;
 #[doc(inline)]
 pub use vm::Vm;
 
+#[allow(deprecated)]
+pub use wasmedge_types::HostRegistration;
 pub use wasmedge_types::{
     error, wat2wasm, CompilerOptimizationLevel, CompilerOutputFormat, ExternalInstanceType,
-    FuncType, GlobalType, HostRegistration, MemoryType, Mutability, RefType, RunMode, TableType,
-    ValType, WasmEdgeResult, WasmStandard,
+    FuncType, GlobalType, MemoryType, Mutability, RefType, RunMode, TableType, ValType,
+    WasmEdgeResult, WasmStandard,
 };
+
+// ImportObjectBuilder::with_global, with_memory and with_table take these.
+pub use wasmedge_sys::{Global, Memory, Table};
 
 #[cfg(all(feature = "async", target_os = "linux"))]
 #[cfg_attr(docsrs, doc(cfg(all(feature = "async", target_os = "linux"))))]
