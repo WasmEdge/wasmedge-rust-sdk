@@ -93,129 +93,46 @@ impl Compiler {
     }
 }
 
-#[cfg(not(feature = "async"))]
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
-        config::{CompilerConfigOptions, ConfigBuilder},
-        params, wat2wasm, CompilerOutputFormat, VmBuilder, WasmVal,
+        config::{CommonConfigOptions, CompilerConfigOptions, ConfigBuilder},
+        params,
+        vm::SyncInst,
+        wat2wasm, CompilerOutputFormat, Module, RunMode, Store, Vm, WasmVal,
     };
-    use std::io::Read;
+    use std::collections::HashMap;
 
     #[test]
-    fn test_compiler_compile_from_file() -> Result<(), Box<dyn std::error::Error>> {
-        // compile from file
-        {
-            let config = ConfigBuilder::default()
-                .with_compiler_config(
-                    CompilerConfigOptions::new().out_format(CompilerOutputFormat::Native),
-                )
-                .build()?;
+    fn test_compiler_native_output() -> Result<(), Box<dyn std::error::Error>> {
+        // WasmEdge loads a shared library only in the AOT run mode
+        let config = ConfigBuilder::new(CommonConfigOptions::default().run_mode(RunMode::Aot))
+            .with_compiler_config(
+                CompilerConfigOptions::new().out_format(CompilerOutputFormat::Native),
+            )
+            .build()?;
+        let compiler = Compiler::new(Some(&config))?;
+        let wat = "examples/wasmedge-sys/data/fibonacci.wat";
+        let text = std::fs::read(wat)?;
+        let wasm = wat2wasm(&text)?;
+        let dir = tempfile::tempdir()?;
 
-            let compiler = Compiler::new(Some(&config))?;
-            let wasm_file = std::env::current_dir()
-                .unwrap()
-                .join("examples/wasmedge-sys/data/fibonacci.wat");
-            let out_dir = std::env::current_dir()?;
-            let aot_filename = "aot_fibonacci_1";
-            let aot_file_path = compiler.compile_from_file(wasm_file, aot_filename, out_dir)?;
-            assert!(aot_file_path.exists());
-            #[cfg(target_os = "macos")]
-            assert!(aot_file_path.ends_with("aot_fibonacci_1.dylib"));
-            #[cfg(target_os = "linux")]
-            assert!(aot_file_path.ends_with("aot_fibonacci_1.so"));
-            #[cfg(target_os = "windows")]
-            assert!(aot_file_path.ends_with("aot_fibonacci_1.dll"));
+        for (name, library) in [
+            ("file", compiler.compile_from_file(wat, "file", dir.path())?),
+            (
+                "bytes",
+                compiler.compile_from_bytes(wasm, "bytes", dir.path())?,
+            ),
+        ] {
+            let file_name = format!("{name}{}", std::env::consts::DLL_SUFFIX);
+            assert_eq!(library, dir.path().join(file_name));
+            assert_ne!(std::fs::read(&library)?[..4], *b"\0asm");
 
-            // read buffer
-            let mut aot_file = std::fs::File::open(&aot_file_path)?;
-            let mut buffer = [0u8; 4];
-            aot_file.read_exact(&mut buffer)?;
-            let wasm_magic: [u8; 4] = [0x00, 0x61, 0x73, 0x6D];
-            assert_ne!(buffer, wasm_magic);
-
-            let res =
-                VmBuilder::new()
-                    .build()?
-                    .run_func_from_file(&aot_file_path, "fib", params!(5))?;
-            assert_eq!(res[0].to_i32(), 8);
-
-            // cleanup
-            assert!(std::fs::remove_file(aot_file_path).is_ok());
-        }
-
-        // compile from bytes
-        {
-            let wasm_bytes = wat2wasm(
-                br#"(module
-                    (export "fib" (func $fib))
-                    (func $fib (param $n i32) (result i32)
-                     (if
-                      (i32.lt_s
-                       (local.get $n)
-                       (i32.const 2)
-                      )
-                      (then
-                        (return (i32.const 1))
-                      )
-                     )
-                     (return
-                      (i32.add
-                       (call $fib
-                        (i32.sub
-                         (local.get $n)
-                         (i32.const 2)
-                        )
-                       )
-                       (call $fib
-                        (i32.sub
-                         (local.get $n)
-                         (i32.const 1)
-                        )
-                       )
-                      )
-                     )
-                    )
-                   )
-              "#,
-            )?;
-
-            // create a aot compiler
-            let config = ConfigBuilder::default()
-                .with_compiler_config(
-                    CompilerConfigOptions::new().out_format(CompilerOutputFormat::Native),
-                )
-                .build()?;
-            let compiler = Compiler::new(Some(&config))?;
-
-            // compile wasm bytes into a shared library file
-            let out_dir = std::env::current_dir()?;
-            let aot_filename = "aot_fibonacci_2";
-            let aot_file_path = compiler.compile_from_bytes(wasm_bytes, aot_filename, out_dir)?;
-            assert!(aot_file_path.exists());
-            #[cfg(target_os = "macos")]
-            assert!(aot_file_path.ends_with("aot_fibonacci_2.dylib"));
-            #[cfg(target_os = "linux")]
-            assert!(aot_file_path.ends_with("aot_fibonacci_2.so"));
-            #[cfg(target_os = "windows")]
-            assert!(aot_file_path.ends_with("aot_fibonacci_2.dll"));
-
-            // read buffer
-            let mut aot_file = std::fs::File::open(&aot_file_path)?;
-            let mut buffer = [0u8; 4];
-            aot_file.read_exact(&mut buffer)?;
-            let wasm_magic: [u8; 4] = [0x00, 0x61, 0x73, 0x6D];
-            assert_ne!(buffer, wasm_magic);
-
-            let res =
-                VmBuilder::new()
-                    .build()?
-                    .run_func_from_file(&aot_file_path, "fib", params!(5))?;
-            assert_eq!(res[0].to_i32(), 8);
-
-            // cleanup
-            assert!(std::fs::remove_file(aot_file_path).is_ok());
+            let store = Store::<dyn SyncInst>::new(Some(&config), HashMap::new())?;
+            let mut vm = Vm::new(store);
+            vm.register_module(None, Module::from_file(Some(&config), library)?)?;
+            assert_eq!(vm.run_func(None, "fib", params!(5))?[0].to_i32(), 8);
         }
 
         Ok(())
