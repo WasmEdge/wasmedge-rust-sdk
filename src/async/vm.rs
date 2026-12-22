@@ -127,6 +127,8 @@ impl<'inst, T: ?Sized + Send + AsyncInst> Vm<'inst, T> {
 
     /// Runs an exported wasm function in a (named or active) [module instance](crate::Instance).
     ///
+    /// The result is empty if `proc_exit` of WASI ends the call.
+    ///
     /// # Arguments
     ///
     /// * `mod_name` - The exported name of the module instance, which holds the target function. If `None`, then the active module is used.
@@ -176,6 +178,8 @@ impl<'inst, T: ?Sized + Send + AsyncInst> Vm<'inst, T> {
     }
 
     /// Runs an exported wasm function in a (named or active) [module instance](crate::Instance) with a timeout setting
+    ///
+    /// The result is empty if `proc_exit` of WASI ends the call.
     ///
     /// # Arguments
     ///

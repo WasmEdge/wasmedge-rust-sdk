@@ -155,6 +155,8 @@ impl Executor {
 impl Executor {
     /// Runs a host function instance and returns the results.
     ///
+    /// The result is empty if `proc_exit` of WASI ends the call.
+    ///
     /// # Arguments
     ///
     /// * `func` - The function instance to run.
@@ -180,22 +182,21 @@ impl Executor {
         let mut returns = Vec::with_capacity(returns_len);
 
         unsafe {
-            check(ffi::WasmEdge_ExecutorInvoke(
+            let result = ffi::WasmEdge_ExecutorInvoke(
                 self.inner.0,
                 func.get_func_raw(),
                 raw_params.as_ptr(),
                 param_len,
                 returns.as_mut_ptr(),
                 returns_len as u32,
-            ))?;
-
-            returns.set_len(returns_len);
+            );
+            take_returns(result, returns, returns_len)
         }
-
-        Ok(returns.into_iter().map(Into::into).collect::<Vec<_>>())
     }
 
     /// Run a host function instance and return the results or timeout.
+    ///
+    /// The result is empty if `proc_exit` of WASI ends the call.
     ///
     /// # Arguments
     ///
@@ -255,30 +256,30 @@ impl Executor {
             }
             let jmp_state = JmpState { sigjmp_buf: env };
 
-            JMP_BUF.set(&jmp_state, || {
+            let result = JMP_BUF.set(&jmp_state, || {
                 if setjmp::sigsetjmp(env, 1) == 0 {
-                    let r = check(ffi::WasmEdge_ExecutorInvoke(
+                    let r = ffi::WasmEdge_ExecutorInvoke(
                         self.inner.0,
                         func.get_func_raw(),
                         raw_params.as_ptr(),
                         param_len,
                         returns.as_mut_ptr(),
                         returns_len as u32,
-                    ));
+                    );
                     libc::timer_delete(timerid);
-                    r
+                    Ok(r)
                 } else {
                     libc::timer_delete(timerid);
                     Err(Box::new(error::WasmEdgeError::ExecuteTimeout))
                 }
             })?;
-
-            returns.set_len(returns_len);
-            Ok(returns.into_iter().map(Into::into).collect::<Vec<_>>())
+            take_returns(result, returns, returns_len)
         }
     }
 
     /// Asynchronously runs a host function instance and returns the results.
+    ///
+    /// The result is empty if `proc_exit` of WASI ends the call.
     ///
     /// # Arguments
     ///
@@ -306,6 +307,8 @@ impl Executor {
     }
 
     /// Asynchronously runs a host function instance with a timeout setting
+    ///
+    /// The result is empty if `proc_exit` of WASI ends the call.
     ///
     /// # Arguments
     ///
@@ -342,6 +345,8 @@ impl Executor {
 
     /// Runs a host function reference instance and returns the results.
     ///
+    /// The result is empty if `proc_exit` of WASI ends the call.
+    ///
     /// # Arguments
     ///
     /// * `func_ref` - The function reference instance to run.
@@ -365,21 +370,21 @@ impl Executor {
         let mut returns = Vec::with_capacity(returns_len);
 
         unsafe {
-            check(ffi::WasmEdge_ExecutorInvoke(
+            let result = ffi::WasmEdge_ExecutorInvoke(
                 self.inner.0,
                 func_ref.get_func_raw(),
                 raw_params.as_ptr(),
                 param_len,
                 returns.as_mut_ptr(),
                 returns_len as u32,
-            ))?;
-            returns.set_len(returns_len);
+            );
+            take_returns(result, returns, returns_len)
         }
-
-        Ok(returns.into_iter().map(Into::into).collect::<Vec<_>>())
     }
 
     /// Asynchronously runs a host function reference instance and returns the results.
+    ///
+    /// The result is empty if `proc_exit` of WASI ends the call.
     ///
     /// # Arguments
     ///
@@ -415,6 +420,26 @@ fn param_len(params: &[ffi::WasmEdge_Value]) -> WasmEdgeResult<u32> {
             CoreExecutionError::FuncSigMismatch,
         )))
     })
+}
+
+/// Returns the values that a call left in `returns`, which has room for `len` of them.
+///
+/// A call that WASI's `proc_exit` ends is a success, but it leaves no values.
+///
+/// # Safety
+///
+/// `result` must be what `WasmEdge_ExecutorInvoke` returned for `returns` and `len`.
+unsafe fn take_returns(
+    result: ffi::WasmEdge_Result,
+    mut returns: Vec<ffi::WasmEdge_Value>,
+    len: usize,
+) -> WasmEdgeResult<Vec<WasmValue>> {
+    check(result)?;
+    let code = ffi::WasmEdge_ResultGetCode(result) as ffi::WasmEdge_ErrCode;
+    if code != ffi::WasmEdge_ErrCode_Terminated {
+        returns.set_len(len);
+    }
+    Ok(returns.into_iter().map(Into::into).collect())
 }
 
 impl Executor {
@@ -526,3 +551,37 @@ impl Executor {
 pub(crate) struct InnerExecutor(pub(crate) *mut ffi::WasmEdge_ExecutorContext);
 unsafe impl Send for InnerExecutor {}
 unsafe impl Sync for InnerExecutor {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{CallingFrame, FuncType, Instance};
+    use wasmedge_types::{error::CoreCommonError, ValType};
+
+    #[test]
+    fn test_executor_call_that_terminates_has_no_returns() -> Result<(), Box<dyn std::error::Error>>
+    {
+        // what `proc_exit` of WASI does
+        fn exit(
+            _: &mut (),
+            _: &mut Instance,
+            _: &mut CallingFrame,
+            _: Vec<WasmValue>,
+        ) -> Result<Vec<WasmValue>, CoreError> {
+            Err(CoreError::Common(CoreCommonError::Terminated))
+        }
+
+        let ty = FuncType::new(vec![], vec![ValType::I32, ValType::I64]);
+        let mut func = unsafe { Function::create_sync_func(&ty, exit, &mut (), 0) }?;
+        let mut executor = Executor::create(None, None)?;
+        assert_eq!(executor.call_func(&mut func, [])?.len(), 0);
+        assert_eq!(executor.call_func_ref(&mut func, [])?.len(), 0);
+        #[cfg(all(target_os = "linux", not(target_env = "musl")))]
+        {
+            let timeout = std::time::Duration::from_secs(10);
+            let returns = executor.call_func_with_timeout(&mut func, [], timeout)?;
+            assert_eq!(returns.len(), 0);
+        }
+        Ok(())
+    }
+}
