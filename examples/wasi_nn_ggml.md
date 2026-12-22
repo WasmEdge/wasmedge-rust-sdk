@@ -6,7 +6,7 @@ The [Rust host](wasi_nn_ggml.rs) loads the WASI-NN plugin, registers a GGUF mode
 
 Start from the SDK repository root with a dynamically linked WasmEdge 0.19.0 installation. Set `WASMEDGE_DIR` to its installation prefix. On macOS, add its `lib` directory to `DYLD_LIBRARY_PATH`. On Linux, add its `lib64` or `lib` directory to `LD_LIBRARY_PATH`.
 
-The following commands download the matching plugin for Apple Silicon. For 64-bit glibc Linux, set `platform` to `manylinux_2_28_x86_64` or `manylinux_2_28_aarch64`. The macOS plugin also requires Homebrew `openssl@3`. [WasmEdge 0.19.0 release assets](https://github.com/WasmEdge/WasmEdge/releases/tag/0.19.0)
+The following commands download the matching plugin for Apple Silicon. For 64-bit glibc Linux, set `platform` to `manylinux_2_28_x86_64` or `manylinux_2_28_aarch64`. [WasmEdge 0.19.0 release assets](https://github.com/WasmEdge/WasmEdge/releases/tag/0.19.0)
 
 ```sh
 platform=darwin_arm64
