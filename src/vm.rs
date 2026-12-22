@@ -95,6 +95,8 @@ impl<'inst, T: ?Sized + SyncInst> Vm<'inst, T> {
     ///
     /// If fail to register the given [module](crate::Module), then an error is returned.
     ///
+    /// Since WasmEdge 0.19.0, it is not an error here if the module imports a function of an official plug-in, such as `wasi_ephemeral_nn`, that the [store](crate::Store) does not hold. Calling the function fails instead, with [HostFuncFailed](wasmedge_types::error::CoreExecutionError::HostFuncFailed).
+    ///
     pub fn register_module(
         &mut self,
         mod_name: Option<&str>,
@@ -427,6 +429,45 @@ mod tests {
             Box::new(WasmEdgeError::Core(CoreError::Execution(
                 CoreExecutionError::CallStackExhausted
             )))
+        );
+    }
+
+    #[test]
+    fn test_vm_missing_plugin_traps_at_the_call() {
+        use wasmedge_types::error::{
+            CoreError, CoreExecutionError, CoreInstantiationError, WasmEdgeError,
+        };
+
+        // the error, with the step that it comes from
+        let run = |import: &str| {
+            let wat = format!(
+                r#"(module (import "{import}" "f" (func $f (result i32)))
+                (func (export "run") (result i32) (call $f)))"#
+            );
+            let module = Module::from_bytes(None, wat2wasm(wat.as_bytes()).unwrap()).unwrap();
+            let mut vm =
+                Vm::new(Store::new(None, HashMap::<String, &mut dyn SyncInst>::new()).unwrap());
+            vm.register_module(None, module)
+                .map_err(|e| ("register", *e))?;
+            vm.run_func(None, "run", []).map_err(|e| ("run", *e))
+        };
+
+        // a module name of the official WASI-NN plug-in
+        assert_eq!(
+            run("wasi_ephemeral_nn").unwrap_err(),
+            (
+                "run",
+                WasmEdgeError::Core(CoreError::Execution(CoreExecutionError::HostFuncFailed))
+            )
+        );
+        assert_eq!(
+            run("env").unwrap_err(),
+            (
+                "register",
+                WasmEdgeError::Core(CoreError::Instantiation(
+                    CoreInstantiationError::UnknownImport
+                ))
+            )
         );
     }
 
