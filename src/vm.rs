@@ -431,6 +431,35 @@ mod tests {
     }
 
     #[test]
+    fn test_vm_max_table_size() {
+        use crate::config::{CommonConfigOptions, ConfigBuilder, RuntimeConfigOptions};
+
+        let run = |wat: &str, max_table_size: u64| {
+            let config = ConfigBuilder::new(CommonConfigOptions::default())
+                .with_runtime_config(RuntimeConfigOptions::default().max_table_size(max_table_size))
+                .build()
+                .unwrap();
+            let mut vm = Vm::new(
+                Store::new(Some(&config), HashMap::<String, &mut dyn SyncInst>::new()).unwrap(),
+            );
+            let wasm_bytes = wat2wasm(wat.as_bytes()).unwrap();
+            let module = Module::from_bytes(Some(&config), wasm_bytes).unwrap();
+            vm.register_module(None, module).unwrap();
+            vm.run_func(None, "run", []).unwrap()[0].to_i32()
+        };
+
+        // `table.grow` returns the old size, or -1 when the table would pass the limit
+        let grow = r#"(module (table 10 funcref) (func (export "run") (result i32)
+            (table.grow 0 (ref.null func) (i32.const 1))))"#;
+        assert_eq!(run(grow, 11), 10);
+        assert_eq!(run(grow, 10), -1);
+        // a table declared larger than the limit is cut to the limit
+        let size =
+            r#"(module (table 11 funcref) (func (export "run") (result i32) (table.size 0)))"#;
+        assert_eq!(run(size, 10), 10);
+    }
+
+    #[test]
     fn test_vm_wide_arithmetic() {
         use crate::config::{CommonConfigOptions, ConfigBuilder};
         use wasmedge_types::error::{CoreError, CoreLoadError, WasmEdgeError};

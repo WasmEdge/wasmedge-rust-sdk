@@ -91,6 +91,8 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 /// - **Memory Management**
 ///     - `max_memory_pages` limits the pages, of 64 KiB each, that a [Memory](crate::Memory) may hold.
 ///
+///     - `max_table_size` limits the elements that a [Table](crate::Table) of a WASM module may hold.
+///
 /// - **Runtime**
 ///     - `allow_afunix` allows the use of `AF_UNIX` sockets in the WASI socket implementation.
 ///
@@ -206,6 +208,28 @@ impl Config {
     /// Returns the stack size limit in bytes, where 0 selects the engine default.
     pub fn get_max_stack_size(&self) -> u64 {
         unsafe { ffi::WasmEdge_ConfigureGetMaxStackSize(self.inner.0) }
+    }
+
+    /// Limits the elements that a table of a WASM module may hold. By default, the limit is
+    /// 10,000,000.
+    ///
+    /// `table.grow` returns -1 instead of growing a table past the limit. A table that the module
+    /// declares larger gets the limit as its size. That is not an error by itself, but registering the
+    /// module fails with
+    /// [TableOutOfBounds](wasmedge_types::error::CoreExecutionError::TableOutOfBounds) if an active
+    /// element segment reaches past the limit. Compilers emit such a segment for indirect calls, and
+    /// it fills the whole table.
+    ///
+    /// # Argument
+    ///
+    /// * `size` - The maximum number of elements.
+    pub fn set_max_table_size(&mut self, size: u64) {
+        unsafe { ffi::WasmEdge_ConfigureSetMaxTableSize(self.inner.0, size) }
+    }
+
+    /// Returns the maximum number of elements that a table of a WASM module may hold.
+    pub fn get_max_table_size(&self) -> u64 {
+        unsafe { ffi::WasmEdge_ConfigureGetMaxTableSize(self.inner.0) }
     }
 
     /// Allows or disallows the use of `AF_UNIX` sockets in the WASI socket implementation.
@@ -1037,6 +1061,7 @@ mod tests {
         assert!(!config.is_time_measuring());
         assert_eq!(config.get_max_memory_pages(), 65536);
         assert_eq!(config.get_max_stack_size(), 0);
+        assert_eq!(config.get_max_table_size(), 10_000_000);
         #[cfg(feature = "aot")]
         assert_eq!(
             config.get_aot_optimization_level(),
@@ -1155,6 +1180,10 @@ mod tests {
         assert_eq!(config.get_max_stack_size(), 1 << 20);
         config.set_max_stack_size(u64::MAX);
         assert_eq!(config.get_max_stack_size(), u64::MAX);
+
+        // set the table size limit, up to the u64 that memory64 needs
+        config.set_max_table_size(1 << 32);
+        assert_eq!(config.get_max_table_size(), 1 << 32);
         #[cfg(feature = "aot")]
         config.set_aot_optimization_level(CompilerOptimizationLevel::Oz);
         #[cfg(feature = "aot")]

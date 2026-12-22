@@ -114,6 +114,7 @@ impl ConfigBuilder {
         if let Some(runtim_config) = self.runtime_config {
             inner.set_max_memory_pages(runtim_config.max_memory_pages);
             inner.set_max_stack_size(runtim_config.max_stack_size);
+            inner.set_max_table_size(runtim_config.max_table_size);
             inner.allow_afunix(runtim_config.allow_afunix);
         }
 
@@ -171,6 +172,11 @@ impl Config {
     /// Returns the stack size limit in bytes, where 0 selects the engine default.
     pub fn max_stack_size(&self) -> u64 {
         self.inner.get_max_stack_size()
+    }
+
+    /// Returns the maximum number of elements that a table of a WASM module may hold.
+    pub fn max_table_size(&self) -> u64 {
+        self.inner.get_max_table_size()
     }
 
     /// Checks if the ImportExportMutGlobals option turns on or not.
@@ -1025,11 +1031,14 @@ impl Default for CompilerConfigOptions {
 /// - `allow_afunix` allows the use of `AF_UNIX` sockets in the WASI socket implementation.
 ///
 /// - `max_stack_size` limits the bytes of stack that one execution may use.
+///
+/// - `max_table_size` limits the elements that a table of a WASM module may hold.
 #[derive(Debug, Clone, Copy)]
 pub struct RuntimeConfigOptions {
     max_memory_pages: u64,
     allow_afunix: bool,
     max_stack_size: u64,
+    max_table_size: u64,
 }
 impl RuntimeConfigOptions {
     /// Creates a new instance of [RuntimeConfigOptions].
@@ -1038,11 +1047,13 @@ impl RuntimeConfigOptions {
     /// * max_memory_pages: 65536,
     /// * allow_afunix: false,
     /// * max_stack_size: 0, the engine default,
+    /// * max_table_size: 10,000,000,
     pub fn new() -> Self {
         Self {
             max_memory_pages: 65536,
             allow_afunix: false,
             max_stack_size: 0,
+            max_table_size: 10_000_000,
         }
     }
 
@@ -1083,6 +1094,26 @@ impl RuntimeConfigOptions {
     pub fn max_stack_size(self, size: u64) -> Self {
         Self {
             max_stack_size: size,
+            ..self
+        }
+    }
+
+    /// Limits the elements that a table of a WASM module may hold. By default, the limit is
+    /// 10,000,000.
+    ///
+    /// `table.grow` returns -1 instead of growing a table past the limit. A table that the module
+    /// declares larger gets the limit as its size. That is not an error by itself, but registering the
+    /// module fails with
+    /// [TableOutOfBounds](wasmedge_types::error::CoreExecutionError::TableOutOfBounds) if an active
+    /// element segment reaches past the limit. Compilers emit such a segment for indirect calls, and
+    /// it fills the whole table.
+    ///
+    /// # Argument
+    ///
+    /// - `size` specifies the maximum number of elements.
+    pub fn max_table_size(self, size: u64) -> Self {
+        Self {
+            max_table_size: size,
             ..self
         }
     }
@@ -1189,6 +1220,7 @@ mod proposal_tests {
         assert_eq!(config.run_mode(), RunMode::Interpreter);
         assert_eq!(config.max_memory_pages(), 65536);
         assert_eq!(config.max_stack_size(), 0);
+        assert_eq!(config.max_table_size(), 10_000_000);
 
         // the built defaults must be identical to a fresh runtime configuration
         let runtime_defaults = sys::Config::create().unwrap();
@@ -1266,6 +1298,10 @@ mod proposal_tests {
         assert_eq!(
             config.max_stack_size(),
             runtime_defaults.get_max_stack_size()
+        );
+        assert_eq!(
+            config.max_table_size(),
+            runtime_defaults.get_max_table_size()
         );
     }
 
