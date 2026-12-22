@@ -600,7 +600,7 @@ impl WasiModule {
     ///
     /// # Errors
     ///
-    /// Returns an error if the runtime fails to create the host module.
+    /// Returns an error if the runtime fails to create the host module or refuses a descriptor.
     pub unsafe fn create_with_fds(
         args: Option<Vec<&str>>,
         envs: Option<Vec<&str>>,
@@ -609,7 +609,12 @@ impl WasiModule {
         stdout_fd: i32,
         stderr_fd: i32,
     ) -> WasmEdgeResult<Self> {
-        Self::create_impl(args, envs, preopens, Some([stdin_fd, stdout_fd, stderr_fd]))
+        let wasi = Self::create_impl(args, envs, preopens, Some([stdin_fd, stdout_fd, stderr_fd]))?;
+        // The runtime only logs that it refuses a descriptor. The module then has none at all.
+        match wasi.get_native_handler(0) {
+            Ok(_) => Ok(wasi),
+            Err(_) => Err(Box::new(WasmEdgeError::ImportObjCreate)),
+        }
     }
 
     fn create_impl(
@@ -953,6 +958,16 @@ mod tests {
             let wasi_import = result.unwrap();
             assert_eq!(wasi_import.exit_code(), 0);
         }
+    }
+
+    #[test]
+    fn test_instance_wasi_refused_descriptor() {
+        // SAFETY: The runtime checks the descriptors before it uses one, and -1 is never open.
+        let result = unsafe { WasiModule::create_with_fds(None, None, None, 0, 1, -1) };
+        assert_eq!(
+            result.unwrap_err(),
+            Box::new(WasmEdgeError::ImportObjCreate)
+        );
     }
 
     #[test]
