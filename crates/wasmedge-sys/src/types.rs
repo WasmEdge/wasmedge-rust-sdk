@@ -429,6 +429,16 @@ impl From<ffi::WasmEdge_ValType> for ValType {
         }
     }
 }
+
+/// Returns the element type of a table, or `None` for a reference type that [RefType] does not have.
+pub(crate) fn table_elem_ty(ty: ffi::WasmEdge_ValType) -> Option<RefType> {
+    match ty.into() {
+        ValType::FuncRef => Some(RefType::FuncRef),
+        ValType::ExternRef => Some(RefType::ExternRef),
+        _ => None,
+    }
+}
+
 impl From<ValType> for ffi::WasmEdge_ValType {
     fn from(value: ValType) -> Self {
         unsafe {

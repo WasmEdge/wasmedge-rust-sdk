@@ -1,11 +1,15 @@
 //! Defines WasmEdge AST Module, Export, and Import structs.
 
 use super::ffi;
-use crate::{types::WasmEdgeLimit, utils::list, WasmEdgeResult};
+use crate::{
+    types::{table_elem_ty, WasmEdgeLimit},
+    utils::list,
+    WasmEdgeResult,
+};
 use std::{borrow::Cow, ffi::CStr};
 use wasmedge_types::{
     error::{ExportError, ImportError, WasmEdgeError},
-    ExternalInstanceType, FuncType, GlobalType, Mutability, RefType, ValType,
+    ExternalInstanceType, FuncType, GlobalType, Mutability, ValType,
 };
 
 /// Defines compiled in-memory representation of an input WASM binary.
@@ -98,10 +102,8 @@ impl Drop for ImportType<'_> {
 impl ImportType<'_> {
     /// Returns the type of this import.
     pub fn ty(&self) -> WasmEdgeResult<ExternalInstanceType> {
-        let ty = unsafe { ffi::WasmEdge_ImportTypeGetExternalType(self.inner.0) };
-        let ty: ExternalInstanceType = ty.into();
-        match ty {
-            ExternalInstanceType::Func(_) => {
+        match unsafe { ffi::WasmEdge_ImportTypeGetExternalType(self.inner.0) } {
+            ffi::WasmEdge_ExternalType_Function => {
                 let ctx_func_ty = unsafe {
                     ffi::WasmEdge_ImportTypeGetFunctionType(
                         self.module.inner.0 as *const _,
@@ -137,7 +139,7 @@ impl ImportType<'_> {
                     }
                 }
             }
-            ExternalInstanceType::Global(_) => {
+            ffi::WasmEdge_ExternalType_Global => {
                 let ctx_global_ty = unsafe {
                     ffi::WasmEdge_ImportTypeGetGlobalType(self.module.inner.0, self.inner.0)
                 };
@@ -160,7 +162,7 @@ impl ImportType<'_> {
                     }
                 }
             }
-            ExternalInstanceType::Memory(_) => {
+            ffi::WasmEdge_ExternalType_Memory => {
                 let ctx_mem_ty = unsafe {
                     ffi::WasmEdge_ImportTypeGetMemoryType(self.module.inner.0, self.inner.0)
                 };
@@ -176,7 +178,7 @@ impl ImportType<'_> {
                     }
                 }
             }
-            ExternalInstanceType::Table(_) => {
+            ffi::WasmEdge_ExternalType_Table => {
                 let ctx_tab_ty = unsafe {
                     ffi::WasmEdge_ImportTypeGetTableType(self.module.inner.0, self.inner.0)
                 };
@@ -187,7 +189,11 @@ impl ImportType<'_> {
                     false => {
                         // get the element type
                         let elem_ty = unsafe { ffi::WasmEdge_TableTypeGetRefType(ctx_tab_ty) };
-                        let elem_ty = RefType::from(ValType::from(elem_ty));
+                        let elem_ty = table_elem_ty(elem_ty).ok_or_else(|| {
+                            WasmEdgeError::Import(ImportError::TableType(
+                                "Unsupported element type of the table".into(),
+                            ))
+                        })?;
 
                         // get the limit
                         let limit = unsafe { ffi::WasmEdge_TableTypeGetLimit(ctx_tab_ty) };
@@ -197,6 +203,10 @@ impl ImportType<'_> {
                     }
                 }
             }
+            // a tag
+            ty => Err(Box::new(WasmEdgeError::Operation(format!(
+                "Unsupported type of the import: {ty}"
+            )))),
         }
     }
 
@@ -241,10 +251,8 @@ pub struct ExportType<'module> {
 impl ExportType<'_> {
     /// Returns the type of this export.
     pub fn ty(&self) -> WasmEdgeResult<ExternalInstanceType> {
-        let ty = unsafe { ffi::WasmEdge_ExportTypeGetExternalType(self.inner.0) };
-        let ty: ExternalInstanceType = ty.into();
-        match ty {
-            ExternalInstanceType::Func(_) => {
+        match unsafe { ffi::WasmEdge_ExportTypeGetExternalType(self.inner.0) } {
+            ffi::WasmEdge_ExternalType_Function => {
                 let ctx_func_ty = unsafe {
                     ffi::WasmEdge_ExportTypeGetFunctionType(self.module.inner.0, self.inner.0)
                 };
@@ -277,7 +285,7 @@ impl ExportType<'_> {
                     }
                 }
             }
-            ExternalInstanceType::Table(_) => {
+            ffi::WasmEdge_ExternalType_Table => {
                 let ctx_tab_ty = unsafe {
                     ffi::WasmEdge_ExportTypeGetTableType(self.module.inner.0, self.inner.0)
                 };
@@ -288,7 +296,11 @@ impl ExportType<'_> {
                     false => {
                         // get the element type
                         let elem_ty = unsafe { ffi::WasmEdge_TableTypeGetRefType(ctx_tab_ty) };
-                        let elem_ty = RefType::from(ValType::from(elem_ty));
+                        let elem_ty = table_elem_ty(elem_ty).ok_or_else(|| {
+                            WasmEdgeError::Export(ExportError::TableType(
+                                "Unsupported element type of the table".into(),
+                            ))
+                        })?;
 
                         // get the limit
                         let limit = unsafe { ffi::WasmEdge_TableTypeGetLimit(ctx_tab_ty) };
@@ -298,7 +310,7 @@ impl ExportType<'_> {
                     }
                 }
             }
-            ExternalInstanceType::Memory(_) => {
+            ffi::WasmEdge_ExternalType_Memory => {
                 let ctx_mem_ty = unsafe {
                     ffi::WasmEdge_ExportTypeGetMemoryType(self.module.inner.0, self.inner.0)
                 };
@@ -314,7 +326,7 @@ impl ExportType<'_> {
                     }
                 }
             }
-            ExternalInstanceType::Global(_) => {
+            ffi::WasmEdge_ExternalType_Global => {
                 let ctx_global_ty = unsafe {
                     ffi::WasmEdge_ExportTypeGetGlobalType(self.module.inner.0, self.inner.0)
                 };
@@ -337,6 +349,10 @@ impl ExportType<'_> {
                     }
                 }
             }
+            // a tag
+            ty => Err(Box::new(WasmEdgeError::Operation(format!(
+                "Unsupported type of the export: {ty}"
+            )))),
         }
     }
 
@@ -363,6 +379,7 @@ mod tests {
         thread,
     };
     use wasmedge_types::{
+        error::{ExportError, ImportError, WasmEdgeError},
         wat2wasm, ExternalInstanceType, MemoryType, Mutability, RefType, TableType, ValType,
     };
 
@@ -412,6 +429,46 @@ mod tests {
                 ExternalInstanceType::Memory(MemoryType::new(3, Some(4), false)?),
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn test_module_unsupported_types() -> Result<(), Box<dyn std::error::Error>> {
+        // The exception handling and GC proposals are on by default, but ExternalInstanceType has
+        // no tag, and RefType no `any`.
+        let wasm = wat2wasm(
+            br#"(module
+                (import "env" "tag" (tag (param i32)))
+                (import "env" "table" (table 1 anyref))
+                (tag (export "tag") (param i32))
+                (table (export "table") 1 anyref))"#,
+        )?;
+        let module = Loader::create(None)?.from_bytes(wasm)?;
+
+        let errors: Vec<_> = module
+            .imports()
+            .iter()
+            .map(|i| *i.ty().unwrap_err())
+            .collect();
+        assert!(matches!(
+            errors[..],
+            [
+                WasmEdgeError::Operation(_),
+                WasmEdgeError::Import(ImportError::TableType(_))
+            ]
+        ));
+        let errors: Vec<_> = module
+            .export()
+            .iter()
+            .map(|e| *e.ty().unwrap_err())
+            .collect();
+        assert!(matches!(
+            errors[..],
+            [
+                WasmEdgeError::Operation(_),
+                WasmEdgeError::Export(ExportError::TableType(_))
+            ]
+        ));
         Ok(())
     }
 

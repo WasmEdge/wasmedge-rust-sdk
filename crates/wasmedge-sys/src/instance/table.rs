@@ -7,7 +7,7 @@
 
 use crate::{
     ffi::{self},
-    types::{WasmEdgeLimit, WasmValue},
+    types::{table_elem_ty, WasmEdgeLimit, WasmValue},
     utils::check,
     WasmEdgeResult,
 };
@@ -90,7 +90,7 @@ impl Table {
             let ty = std::mem::ManuallyDrop::new(TableType {
                 inner: InnerTableType(ty_ctx as *mut _),
             });
-            Ok((&*ty).into())
+            (&*ty).try_into()
         }
     }
 
@@ -242,11 +242,9 @@ impl TableType {
         }
     }
 
-    /// Returns the element type.
-    pub(crate) fn elem_ty(&self) -> RefType {
-        let ty = unsafe { ffi::WasmEdge_TableTypeGetRefType(self.inner.0) };
-        let ty: ValType = ty.into();
-        ty.into()
+    /// Returns the element type, or `None` if [RefType] does not have it.
+    pub(crate) fn elem_ty(&self) -> Option<RefType> {
+        table_elem_ty(unsafe { ffi::WasmEdge_TableTypeGetRefType(self.inner.0) })
     }
 
     fn limit(&self) -> WasmEdgeLimit {
@@ -279,9 +277,12 @@ impl From<wasmedge_types::TableType> for TableType {
         )
     }
 }
-impl From<&TableType> for wasmedge_types::TableType {
-    fn from(ty: &TableType) -> Self {
-        ty.limit().table_type(ty.elem_ty())
+impl TryFrom<&TableType> for wasmedge_types::TableType {
+    type Error = Box<WasmEdgeError>;
+
+    fn try_from(ty: &TableType) -> WasmEdgeResult<Self> {
+        let elem_ty = ty.elem_ty().ok_or(WasmEdgeError::Table(TableError::Type))?;
+        Ok(ty.limit().table_type(elem_ty))
     }
 }
 
@@ -310,7 +311,7 @@ mod tests {
         assert!(!ty.inner.0.is_null());
 
         // check element type
-        assert_eq!(ty.elem_ty(), RefType::FuncRef);
+        assert_eq!(ty.elem_ty(), Some(RefType::FuncRef));
         // check limit
         assert_eq!(ty.min(), 10);
         assert_eq!(ty.max(), Some(20));
@@ -321,7 +322,7 @@ mod tests {
         let ty = TableType::create(RefType::ExternRef, 1, Some(max), true).unwrap();
         assert_eq!(ty.max(), Some(max));
         assert!(ty.is_64bit());
-        let ty = wasmedge_types::TableType::from(&ty);
+        let ty = wasmedge_types::TableType::try_from(&ty).unwrap();
         assert_eq!(
             ty,
             wasmedge_types::TableType::new_64bit(RefType::ExternRef, 1, Some(max))
@@ -384,6 +385,23 @@ mod tests {
         table.grow(1).unwrap();
         table.grow(1).unwrap_err();
         assert_eq!(table.capacity(), 2);
+    }
+
+    #[test]
+    fn test_table_unsupported_type() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::{AsInstance, Executor, Loader, Store, Validator};
+
+        // the GC proposal is on by default, but RefType has no `any`
+        let wasm = wasmedge_types::wat2wasm(br#"(module (table (export "table") 1 anyref))"#)?;
+        let module = Loader::create(None)?.from_bytes(wasm)?;
+        Validator::create(None)?.validate(&module)?;
+        let mut executor = Executor::create(None, None)?;
+        let instance = executor.register_active_module(&mut Store::create()?, &module)?;
+        assert_eq!(
+            instance.get_table("table")?.ty(),
+            Err(Box::new(WasmEdgeError::Table(TableError::Type)))
+        );
+        Ok(())
     }
 
     #[test]
