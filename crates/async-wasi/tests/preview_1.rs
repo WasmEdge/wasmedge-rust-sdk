@@ -10,6 +10,7 @@ use async_wasi::{
             vfs::{
                 impls::{MemoryDir, MemoryFile},
                 virtual_sys::{DiskFileSys, WasiVirtualSys},
+                WasiFile, WasiNode,
             },
         },
         preview_1::{async_poll::poll_oneoff, async_socket::*, *},
@@ -385,6 +386,27 @@ fn path_remove_directory_in_memory() {
     let mut ctx = WasiCtx::new();
     mount_memory(&mut ctx);
     remove_directories(&mut ctx);
+}
+
+#[test]
+fn a_file_in_memory_that_is_too_large() {
+    let mut file = MemoryFile::from(b"text".to_vec());
+    let data = [IoSlice::new(b"data")];
+    let error = Errno::__WASI_ERRNO_NOSPC;
+    for position in [u64::MAX, i64::MAX as u64] {
+        assert_eq!(file.fd_pwrite(&data, position), Err(error), "{position}");
+        file.fd_seek(position as i64, __wasi_whence_t::__WASI_WHENCE_SET)
+            .unwrap();
+        assert_eq!(file.fd_write(&data), Err(error), "{position}");
+        assert_eq!(file.fd_filestat_get().unwrap().size, 4);
+    }
+
+    assert_eq!(file.fd_pwrite(&data, 6), Ok(4));
+    file.fd_seek(2, __wasi_whence_t::__WASI_WHENCE_SET).unwrap();
+    assert_eq!(file.fd_write(&data), Ok(4));
+    let mut buf = [1; 12];
+    assert_eq!(file.fd_pread(&mut [IoSliceMut::new(&mut buf)], 0), Ok(10));
+    assert_eq!(&buf, b"tedatadata\x01\x01");
 }
 
 /// A `__wasi_subscription_t` for a relative time in nanoseconds.
