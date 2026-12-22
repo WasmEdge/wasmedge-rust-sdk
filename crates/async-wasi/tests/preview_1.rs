@@ -15,6 +15,7 @@ use bytemuck::{AnyBitPattern, NoUninit};
 use std::{
     io::{IoSlice, IoSliceMut},
     net::{SocketAddr, UdpSocket},
+    time::{Duration, Instant},
 };
 
 /// The linear memory of the guest.
@@ -88,6 +89,9 @@ impl Memory for GuestMemory {
     }
 }
 
+const SOL_SOCKET: u32 = __wasi_sock_opt_level_t::__WASI_SOCK_OPT_LEVEL_SOL_SOCKET;
+const RCVTIMEO: u32 = __wasi_sock_opt_so_t::__WASI_SOCK_OPT_SO_RCVTIMEO;
+const SNDTIMEO: u32 = __wasi_sock_opt_so_t::__WASI_SOCK_OPT_SO_SNDTIMEO;
 const SOCK_DGRAM: u8 = __wasi_sock_type_t::__WASI_SOCK_TYPE_SOCK_DGRAM;
 
 /// Opens an IPv4 socket and binds it to a free port of localhost.
@@ -106,6 +110,79 @@ fn bound_socket(ctx: &mut WasiCtx, mem: &mut GuestMemory, type_: u8) -> (i32, So
     mem.write_data(16.into(), [127_u8, 0, 0, 1]).unwrap();
     sock_bind(ctx, mem, fd, 8.into(), address.port().into()).unwrap();
     (fd, address)
+}
+
+fn set_timeout(
+    ctx: &mut WasiCtx,
+    mem: &mut GuestMemory,
+    fd: i32,
+    option: u32,
+    (tv_sec, tv_usec): (i64, i64),
+) -> Result<(), Errno> {
+    mem.write_data(0.into(), [tv_sec, tv_usec]).unwrap();
+    sock_setsockopt(ctx, mem, fd, SOL_SOCKET, option, 0.into(), 16)
+}
+
+/// Receives up to 8 bytes to offset 64.
+async fn receive(ctx: &mut WasiCtx, mem: &mut GuestMemory, fd: i32) -> Result<u32, Errno> {
+    mem.write_data(0.into(), [64_u32, 8]).unwrap();
+    // the address of the sender
+    mem.write_data(8.into(), [128_u32, 128]).unwrap();
+    let (buf, address, port, len, flags) = (0.into(), 8.into(), 16.into(), 20.into(), 24.into());
+    sock_recv_from(ctx, mem, fd, buf, 1, address, 0, port, len, flags).await?;
+    Ok(*mem.get_data(len).unwrap())
+}
+
+#[tokio::test]
+async fn socket_timeouts_are_in_microseconds() {
+    let mut ctx = WasiCtx::new();
+    let mut mem = GuestMemory::new();
+    let (fd, _) = bound_socket(&mut ctx, &mut mem, SOCK_DGRAM);
+    set_timeout(&mut ctx, &mut mem, fd, RCVTIMEO, (0, 100_000)).unwrap();
+    let start = Instant::now();
+    let result = receive(&mut ctx, &mut mem, fd).await;
+    assert_eq!(result, Err(Errno::__WASI_ERRNO_AGAIN));
+    assert!(
+        start.elapsed() >= Duration::from_millis(100),
+        "{:?}",
+        start.elapsed()
+    );
+
+    for option in [RCVTIMEO, SNDTIMEO] {
+        set_timeout(&mut ctx, &mut mem, fd, option, (1, 500_000)).unwrap();
+        mem.write_data(0.into(), [0_i64; 2]).unwrap();
+        mem.write_data(16.into(), 16_u32).unwrap();
+        sock_getsockopt(
+            &mut ctx,
+            &mut mem,
+            fd,
+            SOL_SOCKET,
+            option,
+            0.into(),
+            16.into(),
+        )
+        .unwrap();
+        assert_eq!(mem.get_data(0.into()), Ok(&[1_i64, 500_000]));
+    }
+}
+
+#[tokio::test]
+async fn socket_timeouts_out_of_range() {
+    let mut ctx = WasiCtx::new();
+    let mut mem = GuestMemory::new();
+    let (fd, _) = bound_socket(&mut ctx, &mut mem, SOCK_DGRAM);
+    for option in [RCVTIMEO, SNDTIMEO] {
+        for timeval in [
+            (-1, 1_000_000_000),
+            (0, 1_000_000),
+            (0, -1),
+            (-1, 0),
+            (i64::MIN, i64::MAX),
+        ] {
+            let result = set_timeout(&mut ctx, &mut mem, fd, option, timeval);
+            assert_eq!(result, Err(Errno::__WASI_ERRNO_DOM), "{timeval:?}");
+        }
+    }
 }
 
 /// A `__wasi_subscription_t` for a relative time in nanoseconds.
