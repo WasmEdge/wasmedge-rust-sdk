@@ -228,6 +228,11 @@ impl Executor {
         let returns_len = func_ty.returns_len();
         let mut returns = Vec::with_capacity(returns_len);
 
+        // timer_settime would take zero as a request to stop the timer.
+        if timeout.is_zero() {
+            return Err(Box::new(error::WasmEdgeError::ExecuteTimeout));
+        }
+
         unsafe {
             init_signal_listen();
             let mut self_thread = libc::pthread_self();
@@ -248,16 +253,17 @@ impl Executor {
             let mut value: libc::itimerspec = std::mem::zeroed();
             value.it_value.tv_sec = timeout.as_secs() as _;
             value.it_value.tv_nsec = timeout.subsec_nanos() as _;
-            if libc::timer_settime(timerid, 0, &value, std::ptr::null_mut()) < 0 {
-                libc::timer_delete(timerid);
-                return Err(Box::new(error::WasmEdgeError::Operation(
-                    "timer_settime error".into(),
-                )));
-            }
             let jmp_state = JmpState { sigjmp_buf: env };
 
             let result = JMP_BUF.set(&jmp_state, || {
                 if setjmp::sigsetjmp(env, 1) == 0 {
+                    // Start the timer only now, since its signal handler jumps to `env`.
+                    if libc::timer_settime(timerid, 0, &value, std::ptr::null_mut()) < 0 {
+                        libc::timer_delete(timerid);
+                        return Err(Box::new(error::WasmEdgeError::Operation(
+                            "timer_settime error".into(),
+                        )));
+                    }
                     let r = ffi::WasmEdge_ExecutorInvoke(
                         self.inner.0,
                         func.get_func_raw(),
@@ -581,6 +587,36 @@ mod tests {
             let timeout = std::time::Duration::from_secs(10);
             let returns = executor.call_func_with_timeout(&mut func, [], timeout)?;
             assert_eq!(returns.len(), 0);
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(all(target_os = "linux", not(target_env = "musl")))]
+    fn test_executor_short_timeouts_expire() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::{Loader, Validator};
+        use std::time::Duration;
+
+        // The loop ends on its own, so a lost timeout fails the test instead of hanging it.
+        let wasm = wasmedge_types::wat2wasm(
+            br#"(module
+                (func (export "count") (local i32)
+                    (loop
+                        (local.tee 0 (i32.add (local.get 0) (i32.const 1)))
+                        (br_if 0 (i32.ne (i32.const 100000000))))))"#,
+        )?;
+        let module = Loader::create(None)?.from_bytes(wasm)?;
+        Validator::create(None)?.validate(&module)?;
+        let mut executor = Executor::create(None, None)?;
+        let mut store = Store::create()?;
+        let mut instance = executor.register_active_module(&mut store, &module)?;
+        let mut count = instance.get_func_mut("count")?;
+
+        for timeout in [Duration::ZERO, Duration::from_nanos(1)] {
+            let err = executor
+                .call_func_with_timeout(&mut count, [], timeout)
+                .unwrap_err();
+            assert!(matches!(*err, WasmEdgeError::ExecuteTimeout), "{err}");
         }
         Ok(())
     }
