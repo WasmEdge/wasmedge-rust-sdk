@@ -5,6 +5,8 @@ use std::path::Path;
 use wasmedge_types::error::WasmEdgeError;
 
 /// Defines WasmEdge ahead-of-time(AOT) compiler and the relevant APIs.
+///
+/// Compile modules again after a WasmEdge upgrade that changes the format of the compiled code, as 0.19.0 does. Otherwise, in the [Aot](wasmedge_types::RunMode::Aot) run mode, the only one that uses compiled code, a module in the [Wasm](wasmedge_types::CompilerOutputFormat::Wasm) output format still loads but runs interpreted, and WasmEdge only logs an error. One in the [Native](wasmedge_types::CompilerOutputFormat::Native) output format fails to load with [MalformedVersion](wasmedge_types::error::CoreLoadError::MalformedVersion). The other run modes reject every module in the Native format with [MalformedMagic](wasmedge_types::error::CoreLoadError::MalformedMagic).
 #[derive(Debug)]
 pub struct Compiler {
     pub(crate) inner: InnerCompiler,
@@ -90,7 +92,7 @@ impl Compiler {
     ///
     /// # Argument
     ///
-    /// * `wasm_bytes` - The in-memory WASM bytes.
+    /// * `wasm_bytes` - The in-memory WASM bytes. They may be WAT text if [Config::wat](crate::Config::wat) is on.
     ///
     /// * `aot_file` - The generated AOT wasm file, of which the file extension should be `dylib` on macOS, `so` on Linux or `dll` on Windows.
     ///
@@ -140,7 +142,7 @@ mod tests {
         thread,
     };
     use wasmedge_types::{
-        error::{CoreError, CoreLoadError},
+        error::{CoreCommonError, CoreError, CoreLoadError},
         wat2wasm, CompilerOptimizationLevel, CompilerOutputFormat, RunMode,
     };
 
@@ -420,7 +422,6 @@ mod tests {
         let mut config = Config::create()?;
         // enable options
         config.tail_call(true);
-        config.annotations(true);
         config.memory64(true);
         config.threads(true);
         config.exception_handling(true);
@@ -491,6 +492,51 @@ mod tests {
         // remove the wasm file by the compiler
         assert!(std::fs::remove_file(&out_path).is_ok());
 
+        Ok(())
+    }
+
+    #[test]
+    fn test_compiler_rejects_annotations() -> Result<(), Box<dyn std::error::Error>> {
+        let mut config = Config::create()?;
+        config.annotations(true);
+        let compiler = Compiler::create(Some(&config))?;
+        let out_path = std::env::temp_dir().join("test_compiler_rejects_annotations.wasm");
+        assert_eq!(
+            compiler
+                .compile_from_bytes(wat2wasm(b"(module)")?, out_path)
+                .unwrap_err(),
+            Box::new(WasmEdgeError::Core(CoreError::Common(
+                CoreCommonError::InvalidAOTConfigure
+            )))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_compiler_wat_text() -> Result<(), Box<dyn std::error::Error>> {
+        let text = b"(module (func (export \"run\")))";
+        let out_path = std::env::temp_dir().join(format!(
+            "wasmedge-sys-compiler-wat-text-{}.wasm",
+            std::process::id()
+        ));
+
+        // the option is off by default
+        let mut config = Config::create()?;
+        let compiler = Compiler::create(Some(&config))?;
+        assert_eq!(
+            compiler.compile_from_bytes(text, &out_path).unwrap_err(),
+            Box::new(WasmEdgeError::Core(CoreError::Load(
+                CoreLoadError::MalformedMagic
+            )))
+        );
+
+        config.wat(true);
+        let compiler = Compiler::create(Some(&config))?;
+        compiler.compile_from_bytes(text, &out_path)?;
+        // the output holds a binary module, which loads without the option
+        let module = Loader::create(None)?.from_file(&out_path);
+        std::fs::remove_file(&out_path)?;
+        assert_eq!(module?.count_of_exports(), 1);
         Ok(())
     }
 

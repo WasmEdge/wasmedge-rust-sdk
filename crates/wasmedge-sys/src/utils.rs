@@ -114,11 +114,11 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ffi::WasmEdge_ErrCode_SetValueToConst => Err(Box::new(WasmEdgeError::Core(
             CoreError::Common(CoreCommonError::SetValueToConst),
         ))),
-        ffi::WasmEdge_ErrCode_SetValueErrorType => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Common(CoreCommonError::SetValueErrorType),
+        ffi::WasmEdge_ErrCode_SetValueTypeMismatch => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Common(CoreCommonError::SetValueTypeMismatch),
         ))),
-        ffi::WasmEdge_ErrCode_UserDefError => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Common(CoreCommonError::UserDefError),
+        ffi::WasmEdge_ErrCode_UserDefinedError => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Common(CoreCommonError::UserDefinedError),
         ))),
         ffi::WasmEdge_ErrCode_InvalidAOTConfigure => Err(Box::new(WasmEdgeError::Core(
             CoreError::Common(CoreCommonError::InvalidAOTConfigure),
@@ -128,6 +128,18 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         )))),
         ffi::WasmEdge_ErrCode_LazyCompilationError => Err(Box::new(WasmEdgeError::Core(
             CoreError::Common(CoreCommonError::LazyCompilationError),
+        ))),
+        ffi::WasmEdge_ErrCode_CoredumpMalformed => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Common(CoreCommonError::CoredumpMalformed),
+        ))),
+        ffi::WasmEdge_ErrCode_CoredumpMismatch => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Common(CoreCommonError::CoredumpMismatch),
+        ))),
+        ffi::WasmEdge_ErrCode_CoredumpUnsupported => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Common(CoreCommonError::CoredumpUnsupported),
+        ))),
+        ffi::WasmEdge_ErrCode_CoredumpAllocationFailed => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Common(CoreCommonError::CoredumpAllocationFailed),
         ))),
 
         // Load phase
@@ -173,12 +185,12 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ffi::WasmEdge_ErrCode_MalformedExportKind => Err(Box::new(WasmEdgeError::Core(
             CoreError::Load(CoreLoadError::MalformedExportKind),
         ))),
-        ffi::WasmEdge_ErrCode_ExpectedZeroByte => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Load(CoreLoadError::ExpectedZeroByte),
+        ffi::WasmEdge_ErrCode_ZeroByteExpected => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::ZeroByteExpected),
         ))),
-        ffi::WasmEdge_ErrCode_InvalidMut => Err(Box::new(WasmEdgeError::Core(CoreError::Load(
-            CoreLoadError::InvalidMut,
-        )))),
+        ffi::WasmEdge_ErrCode_MalformedMutability => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::MalformedMutability),
+        ))),
         ffi::WasmEdge_ErrCode_TooManyLocals => Err(Box::new(WasmEdgeError::Core(CoreError::Load(
             CoreLoadError::TooManyLocals,
         )))),
@@ -203,17 +215,11 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ffi::WasmEdge_ErrCode_IllegalOpCode => Err(Box::new(WasmEdgeError::Core(CoreError::Load(
             CoreLoadError::IllegalOpCode,
         )))),
-        ffi::WasmEdge_ErrCode_ENDCodeExpected => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Load(CoreLoadError::ENDCodeExpected),
+        ffi::WasmEdge_ErrCode_EndOpCodeExpected => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::EndOpCodeExpected),
         ))),
         ffi::WasmEdge_ErrCode_IllegalGrammar => Err(Box::new(WasmEdgeError::Core(
             CoreError::Load(CoreLoadError::IllegalGrammar),
-        ))),
-        ffi::WasmEdge_ErrCode_SharedMemoryNoMax => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Load(CoreLoadError::SharedMemoryNoMax),
-        ))),
-        ffi::WasmEdge_ErrCode_IntrinsicsTableNotFound => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Load(CoreLoadError::IntrinsicsTableNotFound),
         ))),
         ffi::WasmEdge_ErrCode_MalformedTable => Err(Box::new(WasmEdgeError::Core(
             CoreError::Load(CoreLoadError::MalformedTable),
@@ -230,6 +236,129 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ffi::WasmEdge_ErrCode_MalformedCastFlags => Err(Box::new(WasmEdgeError::Core(
             CoreError::Load(CoreLoadError::MalformedCastFlags),
         ))),
+        ffi::WasmEdge_ErrCode_WatIllegalCharacter => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatIllegalCharacter),
+        ))),
+        ffi::WasmEdge_ErrCode_WatIllegalControlChar => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatIllegalControlChar),
+        ))),
+        ffi::WasmEdge_ErrCode_WatIllegalEscape => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatIllegalEscape),
+        ))),
+        ffi::WasmEdge_ErrCode_WatMalformedCodepoint => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatMalformedCodepoint),
+        ))),
+        ffi::WasmEdge_ErrCode_WatUnexpectedToken => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatUnexpectedToken),
+        ))),
+        ffi::WasmEdge_ErrCode_WatUnknownOperator => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatUnknownOperator),
+        ))),
+        ffi::WasmEdge_ErrCode_WatUnexpectedEnd => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatUnexpectedEnd),
+        ))),
+        ffi::WasmEdge_ErrCode_WatUnclosedString => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatUnclosedString),
+        ))),
+        ffi::WasmEdge_ErrCode_WatUnclosedComment => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatUnclosedComment),
+        ))),
+        ffi::WasmEdge_ErrCode_WatUnclosedAnnotation => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatUnclosedAnnotation),
+        ))),
+        ffi::WasmEdge_ErrCode_WatEmptyAnnotationId => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatEmptyAnnotationId),
+        ))),
+        ffi::WasmEdge_ErrCode_WatEmptyIdentifier => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatEmptyIdentifier),
+        ))),
+        ffi::WasmEdge_ErrCode_WatMalformedNumber => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatMalformedNumber),
+        ))),
+        ffi::WasmEdge_ErrCode_WatConstantOutOfRange => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatConstantOutOfRange),
+        ))),
+        ffi::WasmEdge_ErrCode_WatI32ConstOutOfRange => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatI32ConstOutOfRange),
+        ))),
+        ffi::WasmEdge_ErrCode_WatI32Constant => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatI32Constant),
+        ))),
+        ffi::WasmEdge_ErrCode_WatI8ConstOutOfRange => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatI8ConstOutOfRange),
+        ))),
+        ffi::WasmEdge_ErrCode_WatAlignmentPow2 => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatAlignmentPow2),
+        ))),
+        ffi::WasmEdge_ErrCode_WatWrongLaneIndexCount => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatWrongLaneIndexCount),
+        ))),
+        ffi::WasmEdge_ErrCode_WatWrongLaneCount => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatWrongLaneCount),
+        ))),
+        ffi::WasmEdge_ErrCode_WatDuplicateId => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatDuplicateId),
+        ))),
+        ffi::WasmEdge_ErrCode_WatDuplicateFunc => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatDuplicateFunc),
+        ))),
+        ffi::WasmEdge_ErrCode_WatDuplicateTable => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatDuplicateTable),
+        ))),
+        ffi::WasmEdge_ErrCode_WatDuplicateMemory => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatDuplicateMemory),
+        ))),
+        ffi::WasmEdge_ErrCode_WatDuplicateGlobal => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatDuplicateGlobal),
+        ))),
+        ffi::WasmEdge_ErrCode_WatDuplicateElem => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatDuplicateElem),
+        ))),
+        ffi::WasmEdge_ErrCode_WatDuplicateData => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatDuplicateData),
+        ))),
+        ffi::WasmEdge_ErrCode_WatDuplicateLocal => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatDuplicateLocal),
+        ))),
+        ffi::WasmEdge_ErrCode_WatDuplicateField => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatDuplicateField),
+        ))),
+        ffi::WasmEdge_ErrCode_WatUnknownId => Err(Box::new(WasmEdgeError::Core(CoreError::Load(
+            CoreLoadError::WatUnknownId,
+        )))),
+        ffi::WasmEdge_ErrCode_WatUnknownLabel => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatUnknownLabel),
+        ))),
+        ffi::WasmEdge_ErrCode_WatUnknownType => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatUnknownType),
+        ))),
+        ffi::WasmEdge_ErrCode_WatImportAfterFunc => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatImportAfterFunc),
+        ))),
+        ffi::WasmEdge_ErrCode_WatImportAfterTable => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatImportAfterTable),
+        ))),
+        ffi::WasmEdge_ErrCode_WatImportAfterMemory => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatImportAfterMemory),
+        ))),
+        ffi::WasmEdge_ErrCode_WatImportAfterGlobal => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatImportAfterGlobal),
+        ))),
+        ffi::WasmEdge_ErrCode_WatImportAfterTag => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatImportAfterTag),
+        ))),
+        ffi::WasmEdge_ErrCode_WatMultipleStart => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatMultipleStart),
+        ))),
+        ffi::WasmEdge_ErrCode_WatResultBeforeParam => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatResultBeforeParam),
+        ))),
+        ffi::WasmEdge_ErrCode_WatMismatchingLabel => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatMismatchingLabel),
+        ))),
+        ffi::WasmEdge_ErrCode_WatInlineFuncType => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Load(CoreLoadError::WatInlineFuncType),
+        ))),
 
         // Validation phase
         ffi::WasmEdge_ErrCode_InvalidAlignment => Err(Box::new(WasmEdgeError::Core(
@@ -238,8 +367,8 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ffi::WasmEdge_ErrCode_AlignmentTooLarge => Err(Box::new(WasmEdgeError::Core(
             CoreError::Validation(CoreValidationError::AlignmentTooLarge),
         ))),
-        ffi::WasmEdge_ErrCode_TypeCheckFailed => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Validation(CoreValidationError::TypeCheckFailed),
+        ffi::WasmEdge_ErrCode_TypeMismatch => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Validation(CoreValidationError::TypeMismatch),
         ))),
         ffi::WasmEdge_ErrCode_InvalidLabelIdx => Err(Box::new(WasmEdgeError::Core(
             CoreError::Validation(CoreValidationError::InvalidLabelIdx),
@@ -250,8 +379,8 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ffi::WasmEdge_ErrCode_InvalidFieldIdx => Err(Box::new(WasmEdgeError::Core(
             CoreError::Validation(CoreValidationError::InvalidFieldIdx),
         ))),
-        ffi::WasmEdge_ErrCode_InvalidFuncTypeIdx => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Validation(CoreValidationError::InvalidFuncTypeIdx),
+        ffi::WasmEdge_ErrCode_InvalidTypeIdx => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Validation(CoreValidationError::InvalidTypeIdx),
         ))),
         ffi::WasmEdge_ErrCode_InvalidFuncIdx => Err(Box::new(WasmEdgeError::Core(
             CoreError::Validation(CoreValidationError::InvalidFuncIdx),
@@ -280,8 +409,8 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ffi::WasmEdge_ErrCode_ConstExprRequired => Err(Box::new(WasmEdgeError::Core(
             CoreError::Validation(CoreValidationError::ConstExprRequired),
         ))),
-        ffi::WasmEdge_ErrCode_DupExportName => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Validation(CoreValidationError::DupExportName),
+        ffi::WasmEdge_ErrCode_DuplicateExportName => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Validation(CoreValidationError::DuplicateExportName),
         ))),
         ffi::WasmEdge_ErrCode_ImmutableGlobal => Err(Box::new(WasmEdgeError::Core(
             CoreError::Validation(CoreValidationError::ImmutableGlobal),
@@ -306,6 +435,9 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ))),
         ffi::WasmEdge_ErrCode_InvalidMemPages => Err(Box::new(WasmEdgeError::Core(
             CoreError::Validation(CoreValidationError::InvalidMemPages),
+        ))),
+        ffi::WasmEdge_ErrCode_SharedMemoryNoMax => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Validation(CoreValidationError::SharedMemoryNoMax),
         ))),
         ffi::WasmEdge_ErrCode_InvalidStartFunc => Err(Box::new(WasmEdgeError::Core(
             CoreError::Validation(CoreValidationError::InvalidStartFunc),
@@ -361,6 +493,15 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ffi::WasmEdge_ErrCode_InvalidOffset => Err(Box::new(WasmEdgeError::Core(
             CoreError::Validation(CoreValidationError::InvalidOffset),
         ))),
+        ffi::WasmEdge_ErrCode_InvalidForwardTypeUse => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Validation(CoreValidationError::InvalidForwardTypeUse),
+        ))),
+        ffi::WasmEdge_ErrCode_TooManyTables => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Validation(CoreValidationError::TooManyTables),
+        ))),
+        ffi::WasmEdge_ErrCode_TooManyMemories => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Validation(CoreValidationError::TooManyMemories),
+        ))),
 
         // Instantiation phase
         ffi::WasmEdge_ErrCode_ModuleNameConflict => Err(Box::new(WasmEdgeError::Core(
@@ -385,9 +526,6 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ))),
         ffi::WasmEdge_ErrCode_WrongInstanceIndex => Err(Box::new(WasmEdgeError::Core(
             CoreError::Execution(CoreExecutionError::WrongInstanceIndex),
-        ))),
-        ffi::WasmEdge_ErrCode_InstrTypeMismatch => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Execution(CoreExecutionError::InstrTypeMismatch),
         ))),
         ffi::WasmEdge_ErrCode_FuncSigMismatch => Err(Box::new(WasmEdgeError::Core(
             CoreError::Execution(CoreExecutionError::FuncSigMismatch),
@@ -431,8 +569,8 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ffi::WasmEdge_ErrCode_UnalignedAtomicAccess => Err(Box::new(WasmEdgeError::Core(
             CoreError::Execution(CoreExecutionError::UnalignedAtomicAccess),
         ))),
-        ffi::WasmEdge_ErrCode_ExpectSharedMemory => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Execution(CoreExecutionError::ExpectSharedMemory),
+        ffi::WasmEdge_ErrCode_SharedMemoryExpected => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Execution(CoreExecutionError::SharedMemoryExpected),
         ))),
         ffi::WasmEdge_ErrCode_CastNullToNonNull => Err(Box::new(WasmEdgeError::Core(
             CoreError::Execution(CoreExecutionError::CastNullToNonNull),
@@ -469,44 +607,32 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ))),
 
         // Component model phase
-        ffi::WasmEdge_ErrCode_MalformedSort => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::MalformedSort),
+        ffi::WasmEdge_ErrCode_ComponentMalformedSort => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Component(CoreComponentError::ComponentMalformedSort),
         ))),
-        ffi::WasmEdge_ErrCode_MalformedAliasTarget => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::MalformedAliasTarget),
+        ffi::WasmEdge_ErrCode_ComponentMalformedAliasTarget => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Component(CoreComponentError::ComponentMalformedAliasTarget),
         ))),
-        ffi::WasmEdge_ErrCode_MalformedCoreInstance => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::MalformedCoreInstance),
+        ffi::WasmEdge_ErrCode_ComponentMalformedCoreInstance => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Component(CoreComponentError::ComponentMalformedCoreInstance),
         ))),
-        ffi::WasmEdge_ErrCode_MalformedInstance => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::MalformedInstance),
+        ffi::WasmEdge_ErrCode_ComponentMalformedInstance => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Component(CoreComponentError::ComponentMalformedInstance),
         ))),
-        ffi::WasmEdge_ErrCode_MalformedDefType => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::MalformedDefType),
+        ffi::WasmEdge_ErrCode_ComponentMalformedDefinedType => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Component(CoreComponentError::ComponentMalformedDefinedType),
         ))),
-        ffi::WasmEdge_ErrCode_MalformedModuleType => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::MalformedModuleType),
+        ffi::WasmEdge_ErrCode_ComponentMalformedVariantType => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Component(CoreComponentError::ComponentMalformedVariantType),
         ))),
-        ffi::WasmEdge_ErrCode_MalformedRecordType => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::MalformedRecordType),
+        ffi::WasmEdge_ErrCode_ComponentMalformedCanonical => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Component(CoreComponentError::ComponentMalformedCanonical),
         ))),
-        ffi::WasmEdge_ErrCode_MalformedVariantType => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::MalformedVariantType),
+        ffi::WasmEdge_ErrCode_ComponentUnknownCanonOption => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Component(CoreComponentError::ComponentUnknownCanonOption),
         ))),
-        ffi::WasmEdge_ErrCode_MalformedTupleType => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::MalformedTupleType),
-        ))),
-        ffi::WasmEdge_ErrCode_MalformedFlagsType => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::MalformedFlagsType),
-        ))),
-        ffi::WasmEdge_ErrCode_MalformedCanonical => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::MalformedCanonical),
-        ))),
-        ffi::WasmEdge_ErrCode_UnknownCanonicalOption => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::UnknownCanonicalOption),
-        ))),
-        ffi::WasmEdge_ErrCode_MalformedName => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::MalformedName),
+        ffi::WasmEdge_ErrCode_ComponentMalformedName => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Component(CoreComponentError::ComponentMalformedName),
         ))),
         ffi::WasmEdge_ErrCode_ComponentNotImplLoader => Err(Box::new(WasmEdgeError::Core(
             CoreError::Component(CoreComponentError::ComponentNotImplLoader),
@@ -514,19 +640,19 @@ fn gen_runtime_error(code: ffi::WasmEdge_ErrCode) -> WasmEdgeResult<()> {
         ffi::WasmEdge_ErrCode_ComponentNestLevelExceeded => Err(Box::new(WasmEdgeError::Core(
             CoreError::Component(CoreComponentError::ComponentNestLevelExceeded),
         ))),
-        ffi::WasmEdge_ErrCode_NonZeroReservedByte => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::NonZeroReservedByte),
+        ffi::WasmEdge_ErrCode_ComponentNonZeroReservedByte => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Component(CoreComponentError::ComponentNonZeroReservedByte),
         ))),
-        ffi::WasmEdge_ErrCode_ComponentImplementsDuplicate => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::ComponentImplementsDuplicate),
+        ffi::WasmEdge_ErrCode_ComponentDuplicateImplements => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Component(CoreComponentError::ComponentDuplicateImplements),
         ))),
-        ffi::WasmEdge_ErrCode_ComponentVersionSuffixDuplicate => {
+        ffi::WasmEdge_ErrCode_ComponentDuplicateVersionSuffix => {
             Err(Box::new(WasmEdgeError::Core(CoreError::Component(
-                CoreComponentError::ComponentVersionSuffixDuplicate,
+                CoreComponentError::ComponentDuplicateVersionSuffix,
             ))))
         }
-        ffi::WasmEdge_ErrCode_ComponentExternalIdDuplicate => Err(Box::new(WasmEdgeError::Core(
-            CoreError::Component(CoreComponentError::ComponentExternalIdDuplicate),
+        ffi::WasmEdge_ErrCode_ComponentDuplicateExternalId => Err(Box::new(WasmEdgeError::Core(
+            CoreError::Component(CoreComponentError::ComponentDuplicateExternalId),
         ))),
         c => Err(Box::new(WasmEdgeError::Core(CoreError::UnknownError(
             c as _,
@@ -546,14 +672,20 @@ impl From<CoreError> for WasmEdge_Result {
                 CoreCommonError::FuncNotFound => ffi::WasmEdge_ErrCode_FuncNotFound,
                 CoreCommonError::AOTDisabled => ffi::WasmEdge_ErrCode_AOTDisabled,
                 CoreCommonError::Interrupted => ffi::WasmEdge_ErrCode_Interrupted,
-                CoreCommonError::UserDefError => ffi::WasmEdge_ErrCode_UserDefError,
+                CoreCommonError::UserDefinedError => ffi::WasmEdge_ErrCode_UserDefinedError,
                 CoreCommonError::NotValidated => ffi::WasmEdge_ErrCode_NotValidated,
                 CoreCommonError::NonNullRequired => ffi::WasmEdge_ErrCode_NonNullRequired,
                 CoreCommonError::SetValueToConst => ffi::WasmEdge_ErrCode_SetValueToConst,
-                CoreCommonError::SetValueErrorType => ffi::WasmEdge_ErrCode_SetValueErrorType,
+                CoreCommonError::SetValueTypeMismatch => ffi::WasmEdge_ErrCode_SetValueTypeMismatch,
                 CoreCommonError::InvalidAOTConfigure => ffi::WasmEdge_ErrCode_InvalidAOTConfigure,
                 CoreCommonError::AOTNotImpl => ffi::WasmEdge_ErrCode_AOTNotImpl,
                 CoreCommonError::LazyCompilationError => ffi::WasmEdge_ErrCode_LazyCompilationError,
+                CoreCommonError::CoredumpMalformed => ffi::WasmEdge_ErrCode_CoredumpMalformed,
+                CoreCommonError::CoredumpMismatch => ffi::WasmEdge_ErrCode_CoredumpMismatch,
+                CoreCommonError::CoredumpUnsupported => ffi::WasmEdge_ErrCode_CoredumpUnsupported,
+                CoreCommonError::CoredumpAllocationFailed => {
+                    ffi::WasmEdge_ErrCode_CoredumpAllocationFailed
+                }
             },
 
             // Load phase
@@ -572,8 +704,8 @@ impl From<CoreError> for WasmEdge_Result {
                 CoreLoadError::DataCountRequired => ffi::WasmEdge_ErrCode_DataCountRequired,
                 CoreLoadError::MalformedImportKind => ffi::WasmEdge_ErrCode_MalformedImportKind,
                 CoreLoadError::MalformedExportKind => ffi::WasmEdge_ErrCode_MalformedExportKind,
-                CoreLoadError::ExpectedZeroByte => ffi::WasmEdge_ErrCode_ExpectedZeroByte,
-                CoreLoadError::InvalidMut => ffi::WasmEdge_ErrCode_InvalidMut,
+                CoreLoadError::ZeroByteExpected => ffi::WasmEdge_ErrCode_ZeroByteExpected,
+                CoreLoadError::MalformedMutability => ffi::WasmEdge_ErrCode_MalformedMutability,
                 CoreLoadError::TooManyLocals => ffi::WasmEdge_ErrCode_TooManyLocals,
                 CoreLoadError::MalformedValType => ffi::WasmEdge_ErrCode_MalformedValType,
                 CoreLoadError::MalformedElemType => ffi::WasmEdge_ErrCode_MalformedElemType,
@@ -582,12 +714,8 @@ impl From<CoreError> for WasmEdge_Result {
                 CoreLoadError::IntegerTooLarge => ffi::WasmEdge_ErrCode_IntegerTooLarge,
                 CoreLoadError::IntegerTooLong => ffi::WasmEdge_ErrCode_IntegerTooLong,
                 CoreLoadError::IllegalOpCode => ffi::WasmEdge_ErrCode_IllegalOpCode,
-                CoreLoadError::ENDCodeExpected => ffi::WasmEdge_ErrCode_ENDCodeExpected,
+                CoreLoadError::EndOpCodeExpected => ffi::WasmEdge_ErrCode_EndOpCodeExpected,
                 CoreLoadError::IllegalGrammar => ffi::WasmEdge_ErrCode_IllegalGrammar,
-                CoreLoadError::SharedMemoryNoMax => ffi::WasmEdge_ErrCode_SharedMemoryNoMax,
-                CoreLoadError::IntrinsicsTableNotFound => {
-                    ffi::WasmEdge_ErrCode_IntrinsicsTableNotFound
-                }
                 CoreLoadError::MalformedTable => ffi::WasmEdge_ErrCode_MalformedTable,
                 CoreLoadError::MalformedMemoryOpFlags => {
                     ffi::WasmEdge_ErrCode_MalformedMemoryOpFlags
@@ -595,17 +723,60 @@ impl From<CoreError> for WasmEdge_Result {
                 CoreLoadError::MalformedLimitFlags => ffi::WasmEdge_ErrCode_MalformedLimitFlags,
                 CoreLoadError::MalformedCatchFlags => ffi::WasmEdge_ErrCode_MalformedCatchFlags,
                 CoreLoadError::MalformedCastFlags => ffi::WasmEdge_ErrCode_MalformedCastFlags,
+                CoreLoadError::WatIllegalCharacter => ffi::WasmEdge_ErrCode_WatIllegalCharacter,
+                CoreLoadError::WatIllegalControlChar => ffi::WasmEdge_ErrCode_WatIllegalControlChar,
+                CoreLoadError::WatIllegalEscape => ffi::WasmEdge_ErrCode_WatIllegalEscape,
+                CoreLoadError::WatMalformedCodepoint => ffi::WasmEdge_ErrCode_WatMalformedCodepoint,
+                CoreLoadError::WatUnexpectedToken => ffi::WasmEdge_ErrCode_WatUnexpectedToken,
+                CoreLoadError::WatUnknownOperator => ffi::WasmEdge_ErrCode_WatUnknownOperator,
+                CoreLoadError::WatUnexpectedEnd => ffi::WasmEdge_ErrCode_WatUnexpectedEnd,
+                CoreLoadError::WatUnclosedString => ffi::WasmEdge_ErrCode_WatUnclosedString,
+                CoreLoadError::WatUnclosedComment => ffi::WasmEdge_ErrCode_WatUnclosedComment,
+                CoreLoadError::WatUnclosedAnnotation => ffi::WasmEdge_ErrCode_WatUnclosedAnnotation,
+                CoreLoadError::WatEmptyAnnotationId => ffi::WasmEdge_ErrCode_WatEmptyAnnotationId,
+                CoreLoadError::WatEmptyIdentifier => ffi::WasmEdge_ErrCode_WatEmptyIdentifier,
+                CoreLoadError::WatMalformedNumber => ffi::WasmEdge_ErrCode_WatMalformedNumber,
+                CoreLoadError::WatConstantOutOfRange => ffi::WasmEdge_ErrCode_WatConstantOutOfRange,
+                CoreLoadError::WatI32ConstOutOfRange => ffi::WasmEdge_ErrCode_WatI32ConstOutOfRange,
+                CoreLoadError::WatI32Constant => ffi::WasmEdge_ErrCode_WatI32Constant,
+                CoreLoadError::WatI8ConstOutOfRange => ffi::WasmEdge_ErrCode_WatI8ConstOutOfRange,
+                CoreLoadError::WatAlignmentPow2 => ffi::WasmEdge_ErrCode_WatAlignmentPow2,
+                CoreLoadError::WatWrongLaneIndexCount => {
+                    ffi::WasmEdge_ErrCode_WatWrongLaneIndexCount
+                }
+                CoreLoadError::WatWrongLaneCount => ffi::WasmEdge_ErrCode_WatWrongLaneCount,
+                CoreLoadError::WatDuplicateId => ffi::WasmEdge_ErrCode_WatDuplicateId,
+                CoreLoadError::WatDuplicateFunc => ffi::WasmEdge_ErrCode_WatDuplicateFunc,
+                CoreLoadError::WatDuplicateTable => ffi::WasmEdge_ErrCode_WatDuplicateTable,
+                CoreLoadError::WatDuplicateMemory => ffi::WasmEdge_ErrCode_WatDuplicateMemory,
+                CoreLoadError::WatDuplicateGlobal => ffi::WasmEdge_ErrCode_WatDuplicateGlobal,
+                CoreLoadError::WatDuplicateElem => ffi::WasmEdge_ErrCode_WatDuplicateElem,
+                CoreLoadError::WatDuplicateData => ffi::WasmEdge_ErrCode_WatDuplicateData,
+                CoreLoadError::WatDuplicateLocal => ffi::WasmEdge_ErrCode_WatDuplicateLocal,
+                CoreLoadError::WatDuplicateField => ffi::WasmEdge_ErrCode_WatDuplicateField,
+                CoreLoadError::WatUnknownId => ffi::WasmEdge_ErrCode_WatUnknownId,
+                CoreLoadError::WatUnknownLabel => ffi::WasmEdge_ErrCode_WatUnknownLabel,
+                CoreLoadError::WatUnknownType => ffi::WasmEdge_ErrCode_WatUnknownType,
+                CoreLoadError::WatImportAfterFunc => ffi::WasmEdge_ErrCode_WatImportAfterFunc,
+                CoreLoadError::WatImportAfterTable => ffi::WasmEdge_ErrCode_WatImportAfterTable,
+                CoreLoadError::WatImportAfterMemory => ffi::WasmEdge_ErrCode_WatImportAfterMemory,
+                CoreLoadError::WatImportAfterGlobal => ffi::WasmEdge_ErrCode_WatImportAfterGlobal,
+                CoreLoadError::WatImportAfterTag => ffi::WasmEdge_ErrCode_WatImportAfterTag,
+                CoreLoadError::WatMultipleStart => ffi::WasmEdge_ErrCode_WatMultipleStart,
+                CoreLoadError::WatResultBeforeParam => ffi::WasmEdge_ErrCode_WatResultBeforeParam,
+                CoreLoadError::WatMismatchingLabel => ffi::WasmEdge_ErrCode_WatMismatchingLabel,
+                CoreLoadError::WatInlineFuncType => ffi::WasmEdge_ErrCode_WatInlineFuncType,
             },
 
             // Validation phase
             CoreError::Validation(e) => match e {
                 CoreValidationError::InvalidAlignment => ffi::WasmEdge_ErrCode_InvalidAlignment,
                 CoreValidationError::AlignmentTooLarge => ffi::WasmEdge_ErrCode_AlignmentTooLarge,
-                CoreValidationError::TypeCheckFailed => ffi::WasmEdge_ErrCode_TypeCheckFailed,
+                CoreValidationError::TypeMismatch => ffi::WasmEdge_ErrCode_TypeMismatch,
                 CoreValidationError::InvalidLabelIdx => ffi::WasmEdge_ErrCode_InvalidLabelIdx,
                 CoreValidationError::InvalidLocalIdx => ffi::WasmEdge_ErrCode_InvalidLocalIdx,
                 CoreValidationError::InvalidFieldIdx => ffi::WasmEdge_ErrCode_InvalidFieldIdx,
-                CoreValidationError::InvalidFuncTypeIdx => ffi::WasmEdge_ErrCode_InvalidFuncTypeIdx,
+                CoreValidationError::InvalidTypeIdx => ffi::WasmEdge_ErrCode_InvalidTypeIdx,
                 CoreValidationError::InvalidFuncIdx => ffi::WasmEdge_ErrCode_InvalidFuncIdx,
                 CoreValidationError::InvalidTableIdx => ffi::WasmEdge_ErrCode_InvalidTableIdx,
                 CoreValidationError::InvalidMemoryIdx => ffi::WasmEdge_ErrCode_InvalidMemoryIdx,
@@ -615,7 +786,9 @@ impl From<CoreError> for WasmEdge_Result {
                 CoreValidationError::InvalidDataIdx => ffi::WasmEdge_ErrCode_InvalidDataIdx,
                 CoreValidationError::InvalidRefIdx => ffi::WasmEdge_ErrCode_InvalidRefIdx,
                 CoreValidationError::ConstExprRequired => ffi::WasmEdge_ErrCode_ConstExprRequired,
-                CoreValidationError::DupExportName => ffi::WasmEdge_ErrCode_DupExportName,
+                CoreValidationError::DuplicateExportName => {
+                    ffi::WasmEdge_ErrCode_DuplicateExportName
+                }
                 CoreValidationError::ImmutableGlobal => ffi::WasmEdge_ErrCode_ImmutableGlobal,
                 CoreValidationError::ImmutableField => ffi::WasmEdge_ErrCode_ImmutableField,
                 CoreValidationError::ImmutableArray => ffi::WasmEdge_ErrCode_ImmutableArray,
@@ -624,6 +797,7 @@ impl From<CoreError> for WasmEdge_Result {
                 CoreValidationError::MultiMemories => ffi::WasmEdge_ErrCode_MultiMemories,
                 CoreValidationError::InvalidLimit => ffi::WasmEdge_ErrCode_InvalidLimit,
                 CoreValidationError::InvalidMemPages => ffi::WasmEdge_ErrCode_InvalidMemPages,
+                CoreValidationError::SharedMemoryNoMax => ffi::WasmEdge_ErrCode_SharedMemoryNoMax,
                 CoreValidationError::InvalidStartFunc => ffi::WasmEdge_ErrCode_InvalidStartFunc,
                 CoreValidationError::InvalidLaneIdx => ffi::WasmEdge_ErrCode_InvalidLaneIdx,
                 CoreValidationError::InvalidUninitLocal => ffi::WasmEdge_ErrCode_InvalidUninitLocal,
@@ -654,6 +828,11 @@ impl From<CoreError> for WasmEdge_Result {
                 CoreValidationError::InvalidMemPages64 => ffi::WasmEdge_ErrCode_InvalidMemPages64,
                 CoreValidationError::InvalidTableSize64 => ffi::WasmEdge_ErrCode_InvalidTableSize64,
                 CoreValidationError::InvalidOffset => ffi::WasmEdge_ErrCode_InvalidOffset,
+                CoreValidationError::InvalidForwardTypeUse => {
+                    ffi::WasmEdge_ErrCode_InvalidForwardTypeUse
+                }
+                CoreValidationError::TooManyTables => ffi::WasmEdge_ErrCode_TooManyTables,
+                CoreValidationError::TooManyMemories => ffi::WasmEdge_ErrCode_TooManyMemories,
             },
 
             // Instantiation phase
@@ -679,7 +858,6 @@ impl From<CoreError> for WasmEdge_Result {
                     ffi::WasmEdge_ErrCode_WrongInstanceAddress
                 }
                 CoreExecutionError::WrongInstanceIndex => ffi::WasmEdge_ErrCode_WrongInstanceIndex,
-                CoreExecutionError::InstrTypeMismatch => ffi::WasmEdge_ErrCode_InstrTypeMismatch,
                 CoreExecutionError::FuncSigMismatch => ffi::WasmEdge_ErrCode_FuncSigMismatch,
                 CoreExecutionError::DivideByZero => ffi::WasmEdge_ErrCode_DivideByZero,
                 CoreExecutionError::IntegerOverflow => ffi::WasmEdge_ErrCode_IntegerOverflow,
@@ -700,7 +878,9 @@ impl From<CoreError> for WasmEdge_Result {
                 CoreExecutionError::UnalignedAtomicAccess => {
                     ffi::WasmEdge_ErrCode_UnalignedAtomicAccess
                 }
-                CoreExecutionError::ExpectSharedMemory => ffi::WasmEdge_ErrCode_ExpectSharedMemory,
+                CoreExecutionError::SharedMemoryExpected => {
+                    ffi::WasmEdge_ErrCode_SharedMemoryExpected
+                }
                 CoreExecutionError::CastNullToNonNull => ffi::WasmEdge_ErrCode_CastNullToNonNull,
                 CoreExecutionError::AccessNullFunc => ffi::WasmEdge_ErrCode_AccessNullFunc,
                 CoreExecutionError::AccessNullStruct => ffi::WasmEdge_ErrCode_AccessNullStruct,
@@ -717,48 +897,50 @@ impl From<CoreError> for WasmEdge_Result {
             },
 
             CoreError::Component(e) => match e {
-                CoreComponentError::MalformedSort => ffi::WasmEdge_ErrCode_MalformedSort,
-                CoreComponentError::MalformedAliasTarget => {
-                    ffi::WasmEdge_ErrCode_MalformedAliasTarget
+                CoreComponentError::ComponentMalformedSort => {
+                    ffi::WasmEdge_ErrCode_ComponentMalformedSort
                 }
-                CoreComponentError::MalformedCoreInstance => {
-                    ffi::WasmEdge_ErrCode_MalformedCoreInstance
+                CoreComponentError::ComponentMalformedAliasTarget => {
+                    ffi::WasmEdge_ErrCode_ComponentMalformedAliasTarget
                 }
-                CoreComponentError::MalformedInstance => ffi::WasmEdge_ErrCode_MalformedInstance,
-                CoreComponentError::MalformedDefType => ffi::WasmEdge_ErrCode_MalformedDefType,
-                CoreComponentError::MalformedModuleType => {
-                    ffi::WasmEdge_ErrCode_MalformedModuleType
+                CoreComponentError::ComponentMalformedCoreInstance => {
+                    ffi::WasmEdge_ErrCode_ComponentMalformedCoreInstance
                 }
-                CoreComponentError::MalformedRecordType => {
-                    ffi::WasmEdge_ErrCode_MalformedRecordType
+                CoreComponentError::ComponentMalformedInstance => {
+                    ffi::WasmEdge_ErrCode_ComponentMalformedInstance
                 }
-                CoreComponentError::MalformedVariantType => {
-                    ffi::WasmEdge_ErrCode_MalformedVariantType
+                CoreComponentError::ComponentMalformedDefinedType => {
+                    ffi::WasmEdge_ErrCode_ComponentMalformedDefinedType
                 }
-                CoreComponentError::MalformedTupleType => ffi::WasmEdge_ErrCode_MalformedTupleType,
-                CoreComponentError::MalformedFlagsType => ffi::WasmEdge_ErrCode_MalformedFlagsType,
-                CoreComponentError::MalformedCanonical => ffi::WasmEdge_ErrCode_MalformedCanonical,
-                CoreComponentError::UnknownCanonicalOption => {
-                    ffi::WasmEdge_ErrCode_UnknownCanonicalOption
+                CoreComponentError::ComponentMalformedVariantType => {
+                    ffi::WasmEdge_ErrCode_ComponentMalformedVariantType
                 }
-                CoreComponentError::MalformedName => ffi::WasmEdge_ErrCode_MalformedName,
+                CoreComponentError::ComponentMalformedCanonical => {
+                    ffi::WasmEdge_ErrCode_ComponentMalformedCanonical
+                }
+                CoreComponentError::ComponentUnknownCanonOption => {
+                    ffi::WasmEdge_ErrCode_ComponentUnknownCanonOption
+                }
+                CoreComponentError::ComponentMalformedName => {
+                    ffi::WasmEdge_ErrCode_ComponentMalformedName
+                }
                 CoreComponentError::ComponentNotImplLoader => {
                     ffi::WasmEdge_ErrCode_ComponentNotImplLoader
                 }
                 CoreComponentError::ComponentNestLevelExceeded => {
                     ffi::WasmEdge_ErrCode_ComponentNestLevelExceeded
                 }
-                CoreComponentError::NonZeroReservedByte => {
-                    ffi::WasmEdge_ErrCode_NonZeroReservedByte
+                CoreComponentError::ComponentNonZeroReservedByte => {
+                    ffi::WasmEdge_ErrCode_ComponentNonZeroReservedByte
                 }
-                CoreComponentError::ComponentImplementsDuplicate => {
-                    ffi::WasmEdge_ErrCode_ComponentImplementsDuplicate
+                CoreComponentError::ComponentDuplicateImplements => {
+                    ffi::WasmEdge_ErrCode_ComponentDuplicateImplements
                 }
-                CoreComponentError::ComponentVersionSuffixDuplicate => {
-                    ffi::WasmEdge_ErrCode_ComponentVersionSuffixDuplicate
+                CoreComponentError::ComponentDuplicateVersionSuffix => {
+                    ffi::WasmEdge_ErrCode_ComponentDuplicateVersionSuffix
                 }
-                CoreComponentError::ComponentExternalIdDuplicate => {
-                    ffi::WasmEdge_ErrCode_ComponentExternalIdDuplicate
+                CoreComponentError::ComponentDuplicateExternalId => {
+                    ffi::WasmEdge_ErrCode_ComponentDuplicateExternalId
                 }
             },
             CoreError::UnknownError(c) => c as ffi::WasmEdge_ErrCode,
@@ -945,6 +1127,28 @@ mod tests {
             let result = WasmEdge_Result::from(err);
             assert_eq!(unsafe { WasmEdge_ResultGetCode(result) }, code, "{name}");
         }
+    }
+
+    #[test]
+    fn test_core_errors_have_the_phase_of_the_runtime() {
+        // the second byte of a code is its phase, and 0x10 marks the component model
+        let misplaced: Vec<_> = runtime_error_codes()
+            .into_iter()
+            .filter_map(|(name, code)| {
+                let err = core_error(code)?;
+                let phase = match err {
+                    CoreError::Common(_) => 0x00,
+                    CoreError::Load(_) => 0x01,
+                    CoreError::Validation(_) => 0x02,
+                    CoreError::Instantiation(_) => 0x03,
+                    CoreError::Execution(_) => 0x04,
+                    CoreError::Component(_) => 0x11,
+                    CoreError::UnknownError(_) => unreachable!(),
+                };
+                (phase != code >> 8).then(|| format!("{name} ({code:#06x}): {err:?}"))
+            })
+            .collect();
+        assert!(misplaced.is_empty(), "{misplaced:#?}");
     }
 
     #[test]

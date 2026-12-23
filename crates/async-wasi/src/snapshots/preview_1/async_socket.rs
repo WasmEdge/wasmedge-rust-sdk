@@ -6,7 +6,10 @@ use crate::snapshots::{
     },
     Errno, WasiCtx,
 };
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::{
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    time::Duration,
+};
 
 cfg_if::cfg_if! {
     if #[cfg(any(
@@ -480,7 +483,7 @@ pub fn sock_getsockopt<M: Memory>(
             let timeval = if let Some(timeout) = s.get_so_recv_timeout() {
                 __wasi_timeval {
                     tv_sec: (timeout.as_secs() as i64).to_le(),
-                    tv_usec: (timeout.subsec_nanos() as i64).to_le(),
+                    tv_usec: (timeout.subsec_micros() as i64).to_le(),
                 }
             } else {
                 __wasi_timeval {
@@ -502,7 +505,7 @@ pub fn sock_getsockopt<M: Memory>(
             let timeval = if let Some(timeout) = s.get_so_send_timeout() {
                 __wasi_timeval {
                     tv_sec: (timeout.as_secs() as i64).to_le(),
-                    tv_usec: (timeout.subsec_nanos() as i64).to_le(),
+                    tv_usec: (timeout.subsec_micros() as i64).to_le(),
                 }
             } else {
                 __wasi_timeval {
@@ -543,6 +546,16 @@ pub fn sock_getsockopt<M: Memory>(
     mem.write_data(flag, flag_val)?;
 
     Ok(())
+}
+
+/// Returns `None` for a time of 0, which means that there is no timeout.
+fn timeout_from_timeval(timeval: __wasi_timeval) -> Result<Option<Duration>, Errno> {
+    let (tv_sec, tv_usec) = (i64::from_le(timeval.tv_sec), i64::from_le(timeval.tv_usec));
+    if tv_sec < 0 || !(0..1_000_000).contains(&tv_usec) {
+        return Err(Errno::__WASI_ERRNO_DOM);
+    }
+    let timeout = Duration::new(tv_sec as u64, tv_usec as u32 * 1_000);
+    Ok(Some(timeout).filter(|timeout| !timeout.is_zero()))
 }
 
 pub fn sock_setsockopt<M: Memory>(
@@ -609,14 +622,7 @@ pub fn sock_setsockopt<M: Memory>(
                 return Err(Errno::__WASI_ERRNO_INVAL);
             }
             let offset = WasmPtr::<__wasi_timeval>::from(flag.0);
-            let timeval = *(mem.get_data(offset)?);
-            let (tv_sec, tv_usec) = (i64::from_le(timeval.tv_sec), i64::from_le(timeval.tv_usec));
-
-            let timeout = if tv_sec == 0 && tv_usec == 0 {
-                None
-            } else {
-                Some(std::time::Duration::new(tv_sec as u64, tv_usec as u32))
-            };
+            let timeout = timeout_from_timeval(*(mem.get_data(offset)?))?;
 
             s.set_so_recv_timeout(timeout)?;
         }
@@ -625,14 +631,7 @@ pub fn sock_setsockopt<M: Memory>(
                 return Err(Errno::__WASI_ERRNO_INVAL);
             }
             let offset = WasmPtr::<__wasi_timeval>::from(flag.0);
-            let timeval = *(mem.get_data(offset)?);
-            let (tv_sec, tv_usec) = (i64::from_le(timeval.tv_sec), i64::from_le(timeval.tv_usec));
-
-            let timeout = if tv_sec == 0 && tv_usec == 0 {
-                None
-            } else {
-                Some(std::time::Duration::new(tv_sec as u64, tv_usec as u32))
-            };
+            let timeout = timeout_from_timeval(*(mem.get_data(offset)?))?;
 
             s.set_so_send_timeout(timeout)?;
         }
@@ -805,6 +804,10 @@ pub mod addrinfo {
             let sa_data_ptr: WasmPtr<u8> = (wasi_addr.sa_data as usize).into();
             let sa_data_len = wasi_addr.sa_data_len;
             let sa_data = mem.mut_slice(sa_data_ptr, sa_data_len as usize)?;
+            // the port and the address
+            if sa_data.len() < 6 {
+                return Err(Errno::__WASI_ERRNO_INVAL);
+            }
             let port_buf = ipv4.port().to_be_bytes();
             sa_data[0] = port_buf[0];
             sa_data[1] = port_buf[1];

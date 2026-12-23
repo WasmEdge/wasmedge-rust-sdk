@@ -244,6 +244,19 @@ impl WasiNode for MemoryFile {
     }
 }
 
+impl MemoryFile {
+    /// Allocates the memory for a write at `position`, as the write itself panics if that fails.
+    fn reserve(&mut self, position: u64, bufs: &[std::io::IoSlice<'_>]) -> Result<(), Errno> {
+        let start = usize::try_from(position).unwrap_or(usize::MAX);
+        let end = bufs
+            .iter()
+            .fold(start, |end, buf| end.saturating_add(buf.len()));
+        let data = self.context.get_mut();
+        data.try_reserve(end.saturating_sub(data.len()))
+            .or(Err(Errno::__WASI_ERRNO_NOSPC))
+    }
+}
+
 impl WasiFile for MemoryFile {
     fn fd_read(&mut self, bufs: &mut [std::io::IoSliceMut<'_>]) -> Result<usize, Errno> {
         Ok(self.context.read_vectored(bufs)?)
@@ -262,6 +275,7 @@ impl WasiFile for MemoryFile {
     }
 
     fn fd_write(&mut self, bufs: &[std::io::IoSlice<'_>]) -> Result<usize, Errno> {
+        self.reserve(self.context.position(), bufs)?;
         Ok(self.context.write_vectored(bufs)?)
     }
 
@@ -270,6 +284,7 @@ impl WasiFile for MemoryFile {
         bufs: &[std::io::IoSlice<'_>],
         offset: crate::snapshots::env::wasi_types::__wasi_filesize_t,
     ) -> Result<usize, Errno> {
+        self.reserve(offset, bufs)?;
         let old_pos = self.context.position();
         self.context.set_position(offset);
         let n = self.context.write_vectored(bufs);

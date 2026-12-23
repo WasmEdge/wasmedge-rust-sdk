@@ -78,23 +78,25 @@ impl ConfigBuilder {
         inner.non_trap_conversions(self.common_config.non_trap_conversions);
         inner.sign_extension_operators(self.common_config.sign_extension_operators);
         inner.multi_value(self.common_config.multi_value);
-        inner.bulk_memory_operations(self.common_config.bulk_memory_operations);
-        inner.simd(self.common_config.simd);
-        inner.relax_simd(self.common_config.relax_simd);
         inner.multi_memories(self.common_config.multi_memories);
         inner.threads(self.common_config.threads);
         inner.tail_call(self.common_config.tail_call);
         inner.extended_const(self.common_config.extended_const);
         inner.annotations(self.common_config.annotations);
+        inner.wide_arithmetic(self.common_config.wide_arithmetic);
         inner.memory64(self.common_config.memory64);
-        inner.exception_handling(self.common_config.exception_handling);
         inner.component_model(self.common_config.component_model);
-        // The GC proposal depends on FunctionReferences, and both depend on ReferenceTypes.
-        // Apply the dependents first, so that disabling a dependency is not silently ignored
-        // by the runtime while a dependent is still enabled.
+        inner.wat(self.common_config.wat);
+        // Apply the proposals that depend on others first. The options are consistent already, and
+        // the runtime starts with all of these proposals on, so it never has to change one on its
+        // own and warn about it.
         inner.gc(self.common_config.gc);
         inner.function_references(self.common_config.function_references);
+        inner.exception_handling(self.common_config.exception_handling);
         inner.reference_types(self.common_config.reference_types);
+        inner.bulk_memory_operations(self.common_config.bulk_memory_operations);
+        inner.relax_simd(self.common_config.relax_simd);
+        inner.simd(self.common_config.simd);
         inner.set_run_mode(self.common_config.run_mode);
 
         if let Some(stat_config) = self.stat_config {
@@ -113,6 +115,7 @@ impl ConfigBuilder {
         if let Some(runtim_config) = self.runtime_config {
             inner.set_max_memory_pages(runtim_config.max_memory_pages);
             inner.set_max_stack_size(runtim_config.max_stack_size);
+            inner.set_max_table_size(runtim_config.max_table_size);
             inner.allow_afunix(runtim_config.allow_afunix);
         }
 
@@ -170,6 +173,11 @@ impl Config {
     /// Returns the stack size limit in bytes, where 0 selects the engine default.
     pub fn max_stack_size(&self) -> u64 {
         self.inner.get_max_stack_size()
+    }
+
+    /// Returns the maximum number of elements that a table of a WASM module may hold.
+    pub fn max_table_size(&self) -> u64 {
+        self.inner.get_max_table_size()
     }
 
     /// Checks if the ImportExportMutGlobals option turns on or not.
@@ -237,6 +245,11 @@ impl Config {
         self.inner.annotations_enabled()
     }
 
+    /// Checks if the WideArithmetic option turns on or not.
+    pub fn wide_arithmetic_enabled(&self) -> bool {
+        self.inner.wide_arithmetic_enabled()
+    }
+
     /// Checks if the Memory64 option turns on or not.
     pub fn memory64_enabled(&self) -> bool {
         self.inner.memory64_enabled()
@@ -260,6 +273,11 @@ impl Config {
     /// Checks if the Component option turns on or not.
     pub fn component_model_enabled(&self) -> bool {
         self.inner.component_model_enabled()
+    }
+
+    /// Checks if loading the WebAssembly text format turns on or not.
+    pub fn wat_enabled(&self) -> bool {
+        self.inner.wat_enabled()
     }
 
     /// Checks if the `AF_UNIX` sockets option turns on or not.
@@ -386,6 +404,10 @@ impl Config {
 ///
 ///    Also see [Annotations Proposal](https://github.com/WebAssembly/annotations/blob/master/proposals/annotations/Overview.md).
 ///
+///  - `WideArithmetic` supports 128-bit addition and subtraction, and 64-bit multiplication with a 128-bit result.
+///
+///    Also see [Wide Arithmetic Proposal](https://github.com/WebAssembly/wide-arithmetic/blob/main/proposals/wide-arithmetic/Overview.md).
+///
 ///  - `Memory64` supports 64-bit memory indexes.
 ///
 ///    Also see [Memory64 Proposal](https://github.com/WebAssembly/memory64/blob/main/proposals/memory64/Overview.md).
@@ -402,9 +424,23 @@ impl Config {
 ///
 ///    Also see [GC Proposal](https://github.com/WebAssembly/gc/blob/main/proposals/gc/Overview.md).
 ///
-///  - `Component` supports the WebAssembly component model. The support is experimental.
+///  - `Component` supports the WebAssembly component model. The support is experimental, and the C API of WasmEdge loads core modules only: loading a component fails even with the option on.
 ///
 ///    Also see [Component Model Proposal](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Explainer.md).
+///
+///  - `wat` loads the WebAssembly text format besides the binary format. The support is experimental.
+///
+/// Some proposals depend on others: enabling a proposal also enables the ones that it depends
+/// on, and disabling a proposal also disables the ones that depend on it. When two calls
+/// contradict each other, the last one wins.
+///
+///  - `GC` depends on `FunctionReferences`.
+///
+///  - `FunctionReferences` and `ExceptionHandling` depend on `ReferenceTypes`.
+///
+///  - `ReferenceTypes` depends on `BulkMemoryOperations`.
+///
+///  - `RelaxSIMD` depends on `SIMD`.
 #[derive(Debug, Clone, Copy)]
 pub struct CommonConfigOptions {
     mutable_globals: bool,
@@ -421,16 +457,18 @@ pub struct CommonConfigOptions {
     tail_call: bool,
     extended_const: bool,
     annotations: bool,
+    wide_arithmetic: bool,
     memory64: bool,
     exception_handling: bool,
     function_references: bool,
     component_model: bool,
+    wat: bool,
     run_mode: RunMode,
 }
 impl CommonConfigOptions {
     /// Creates a new instance of [CommonConfigOptions].
     ///
-    /// The default options match the default proposal set of WasmEdge 0.18.2, which enables all
+    /// The default options match the default proposal set of WasmEdge 0.19.0, which enables all
     /// the proposals of the WebAssembly 3.0 standard:
     /// * mutable_globals: true,
     /// * non_trap_conversions: true,
@@ -446,10 +484,12 @@ impl CommonConfigOptions {
     /// * tail_call: true,
     /// * extended_const: true,
     /// * annotations: false,
+    /// * wide_arithmetic: false,
     /// * memory64: true,
     /// * exception_handling: true,
     /// * function_references: true,
     /// * component_model: false,
+    /// * wat: false,
     /// * run_mode: RunMode::Interpreter,
     pub fn new() -> Self {
         Self {
@@ -467,10 +507,12 @@ impl CommonConfigOptions {
             tail_call: true,
             extended_const: true,
             annotations: false,
+            wide_arithmetic: false,
             memory64: true,
             exception_handling: true,
             function_references: true,
             component_model: false,
+            wat: false,
             run_mode: RunMode::Interpreter,
         }
     }
@@ -500,10 +542,12 @@ impl CommonConfigOptions {
             tail_call: false,
             extended_const: false,
             annotations: false,
+            wide_arithmetic: false,
             memory64: false,
             exception_handling: false,
             function_references: false,
             component_model: false,
+            wat: false,
             run_mode: RunMode::Interpreter,
         };
         match standard {
@@ -587,17 +631,26 @@ impl CommonConfigOptions {
 
     /// Enables or disables the BulkMemoryOperations option.
     ///
+    /// Disabling it also disables ReferenceTypes, which depends on it.
+    ///
     /// # Argument
     ///
     /// - `enable` specifies if the option turns on or not.
     pub fn bulk_memory_operations(self, enable: bool) -> Self {
         Self {
             bulk_memory_operations: enable,
-            ..self
+            ..if enable {
+                self
+            } else {
+                self.reference_types(false)
+            }
         }
     }
 
     /// Enables or disables the ReferenceTypes option.
+    ///
+    /// Enabling it also enables BulkMemoryOperations, which it depends on. Disabling it also
+    /// disables FunctionReferences and ExceptionHandling, which depend on it.
     ///
     /// # Argument
     ///
@@ -605,11 +658,17 @@ impl CommonConfigOptions {
     pub fn reference_types(self, enable: bool) -> Self {
         Self {
             reference_types: enable,
-            ..self
+            ..if enable {
+                self.bulk_memory_operations(true)
+            } else {
+                self.function_references(false).exception_handling(false)
+            }
         }
     }
 
     /// Enables or disables the SIMD option.
+    ///
+    /// Disabling it also disables RelaxSIMD, which depends on it.
     ///
     /// # Argument
     ///
@@ -617,11 +676,13 @@ impl CommonConfigOptions {
     pub fn simd(self, enable: bool) -> Self {
         Self {
             simd: enable,
-            ..self
+            ..if enable { self } else { self.relax_simd(false) }
         }
     }
 
     /// Enables or disables the RelaxSIMD option.
+    ///
+    /// Enabling it also enables SIMD, which it depends on.
     ///
     /// # Argument
     ///
@@ -629,7 +690,7 @@ impl CommonConfigOptions {
     pub fn relax_simd(self, enable: bool) -> Self {
         Self {
             relax_simd: enable,
-            ..self
+            ..if enable { self.simd(true) } else { self }
         }
     }
 
@@ -659,14 +720,20 @@ impl CommonConfigOptions {
 
     /// Enables or disables the GC option.
     ///
-    /// The GC proposal depends on the FunctionReferences and ReferenceTypes proposals: while GC
-    /// is enabled, the runtime keeps both dependencies enabled and ignores disabling them.
+    /// Enabling it also enables FunctionReferences, which it depends on.
     ///
     /// # Argument
     ///
     /// - `enable` specifies if the option turns on or not.
     pub fn gc(self, enable: bool) -> Self {
-        Self { gc: enable, ..self }
+        Self {
+            gc: enable,
+            ..if enable {
+                self.function_references(true)
+            } else {
+                self
+            }
+        }
     }
 
     /// Enables or disables the TailCall option.
@@ -695,12 +762,28 @@ impl CommonConfigOptions {
 
     /// Enables or disables the Annotations option.
     ///
+    /// The AOT compiler does not support this proposal: compiling fails with
+    /// [InvalidAOTConfigure](wasmedge_types::error::CoreCommonError::InvalidAOTConfigure) while
+    /// the option is on.
+    ///
     /// # Argument
     ///
     /// - `enable` specifies if the option turns on or not.
     pub fn annotations(self, enable: bool) -> Self {
         Self {
             annotations: enable,
+            ..self
+        }
+    }
+
+    /// Enables or disables the WideArithmetic option.
+    ///
+    /// # Argument
+    ///
+    /// - `enable` specifies if the option turns on or not.
+    pub fn wide_arithmetic(self, enable: bool) -> Self {
+        Self {
+            wide_arithmetic: enable,
             ..self
         }
     }
@@ -719,21 +802,26 @@ impl CommonConfigOptions {
 
     /// Enables or disables the ExceptionHandling option.
     ///
+    /// Enabling it also enables ReferenceTypes, which it depends on.
+    ///
     /// # Argument
     ///
     /// - `enable` specifies if the option turns on or not.
     pub fn exception_handling(self, enable: bool) -> Self {
         Self {
             exception_handling: enable,
-            ..self
+            ..if enable {
+                self.reference_types(true)
+            } else {
+                self
+            }
         }
     }
 
     /// Enables or disables the FunctionReferences option.
     ///
-    /// The FunctionReferences proposal depends on the ReferenceTypes proposal: while
-    /// FunctionReferences is enabled, the runtime keeps ReferenceTypes enabled and ignores
-    /// disabling it. Disabling FunctionReferences is ignored while the GC proposal stays enabled.
+    /// Enabling it also enables ReferenceTypes, which it depends on. Disabling it also disables
+    /// GC, which depends on it.
     ///
     /// # Argument
     ///
@@ -741,13 +829,18 @@ impl CommonConfigOptions {
     pub fn function_references(self, enable: bool) -> Self {
         Self {
             function_references: enable,
-            ..self
+            ..if enable {
+                self.reference_types(true)
+            } else {
+                self.gc(false)
+            }
         }
     }
 
     /// Enables or disables the Component option.
     ///
-    /// Notice that the WebAssembly component model support in WasmEdge is experimental.
+    /// Notice that the WebAssembly component model support in WasmEdge is experimental, and that its
+    /// C API loads core modules only: loading a component fails even with the option on.
     ///
     /// # Argument
     ///
@@ -755,6 +848,25 @@ impl CommonConfigOptions {
     pub fn component_model(self, enable: bool) -> Self {
         Self {
             component_model: enable,
+            ..self
+        }
+    }
+
+    /// Enables or disables loading the WebAssembly text format. By default, the option is disabled.
+    ///
+    /// When it is on, [Module::from_bytes](crate::Module::from_bytes) and
+    /// `Compiler::compile_from_bytes` take WAT text as well as WASM binaries.
+    /// [Module::from_file](crate::Module::from_file) reads `.wat` files without it.
+    ///
+    /// Notice that the WAT support in WasmEdge is experimental. A WasmEdge library built without
+    /// it ignores the option.
+    ///
+    /// # Argument
+    ///
+    /// - `enable` specifies if the option turns on or not.
+    pub fn wat(self, enable: bool) -> Self {
+        Self {
+            wat: enable,
             ..self
         }
     }
@@ -802,7 +914,7 @@ impl CommonConfigOptions {
 impl Default for CommonConfigOptions {
     /// Creates a new default instance of [CommonConfigOptions].
     ///
-    /// The default options match the default proposal set of WasmEdge 0.18.2, which enables all
+    /// The default options match the default proposal set of WasmEdge 0.19.0, which enables all
     /// the proposals of the WebAssembly 3.0 standard:
     /// * mutable_globals: true,
     /// * non_trap_conversions: true,
@@ -818,10 +930,12 @@ impl Default for CommonConfigOptions {
     /// * tail_call: true,
     /// * extended_const: true,
     /// * annotations: false,
+    /// * wide_arithmetic: false,
     /// * memory64: true,
     /// * exception_handling: true,
     /// * function_references: true,
     /// * component_model: false,
+    /// * wat: false,
     /// * run_mode: RunMode::Interpreter,
     fn default() -> Self {
         Self::new()
@@ -833,10 +947,10 @@ impl Default for CommonConfigOptions {
 /// [CompilerConfigOptions] is used to set the AOT compiler related configuration options, which are
 ///
 ///  - Compiler Optimization Levels
-///    - `O0` performs as many optimizations as possible.
+///    - `O0` disables as many optimizations as possible.
 ///    
 ///    - `O1` optimizes quickly without destroying debuggability  
-///    - `02` optimizes for fast execution as much as possible without triggering significant incremental
+///    - `O2` optimizes for fast execution as much as possible without triggering significant incremental
 ///      compile time or code size growth  
 ///    - `O3` optimizes for fast execution as much as possible  
 ///    - `Os` optimizes for small code size as much as possible without triggering significant incremental
@@ -954,11 +1068,14 @@ impl Default for CompilerConfigOptions {
 /// - `allow_afunix` allows the use of `AF_UNIX` sockets in the WASI socket implementation.
 ///
 /// - `max_stack_size` limits the bytes of stack that one execution may use.
+///
+/// - `max_table_size` limits the elements that a table of a WASM module may hold.
 #[derive(Debug, Clone, Copy)]
 pub struct RuntimeConfigOptions {
     max_memory_pages: u64,
     allow_afunix: bool,
     max_stack_size: u64,
+    max_table_size: u64,
 }
 impl RuntimeConfigOptions {
     /// Creates a new instance of [RuntimeConfigOptions].
@@ -967,11 +1084,13 @@ impl RuntimeConfigOptions {
     /// * max_memory_pages: 65536,
     /// * allow_afunix: false,
     /// * max_stack_size: 0, the engine default,
+    /// * max_table_size: 10,000,000,
     pub fn new() -> Self {
         Self {
             max_memory_pages: 65536,
             allow_afunix: false,
             max_stack_size: 0,
+            max_table_size: 10_000_000,
         }
     }
 
@@ -1012,6 +1131,26 @@ impl RuntimeConfigOptions {
     pub fn max_stack_size(self, size: u64) -> Self {
         Self {
             max_stack_size: size,
+            ..self
+        }
+    }
+
+    /// Limits the elements that a table of a WASM module may hold. By default, the limit is
+    /// 10,000,000.
+    ///
+    /// `table.grow` returns -1 instead of growing a table past the limit. A table that the module
+    /// declares larger gets the limit as its size. That is not an error by itself, but registering the
+    /// module fails with
+    /// [TableOutOfBounds](wasmedge_types::error::CoreExecutionError::TableOutOfBounds) if an active
+    /// element segment reaches past the limit. Compilers emit such a segment for indirect calls, and
+    /// it fills the whole table.
+    ///
+    /// # Argument
+    ///
+    /// - `size` specifies the maximum number of elements.
+    pub fn max_table_size(self, size: u64) -> Self {
+        Self {
+            max_table_size: size,
             ..self
         }
     }
@@ -1084,14 +1223,14 @@ impl StatisticsConfigOptions {
 mod proposal_tests {
     use super::*;
 
-    /// The default configuration must match the default proposal set of WasmEdge 0.18.2.
+    /// The default configuration must match the default proposal set of WasmEdge 0.19.0.
     #[test]
     fn test_config_defaults_match_runtime() {
         let config = ConfigBuilder::new(CommonConfigOptions::default())
             .build()
             .unwrap();
 
-        // enabled by default in WasmEdge 0.18.2
+        // enabled by default in WasmEdge 0.19.0
         assert!(config.mutable_globals_enabled());
         assert!(config.non_trap_conversions_enabled());
         assert!(config.sign_extension_operators_enabled());
@@ -1108,15 +1247,18 @@ mod proposal_tests {
         assert!(config.exception_handling_enabled());
         assert!(config.memory64_enabled());
 
-        // disabled by default in WasmEdge 0.18.2
+        // disabled by default in WasmEdge 0.19.0
         assert!(!config.threads_enabled());
         assert!(!config.annotations_enabled());
+        assert!(!config.wide_arithmetic_enabled());
         assert!(!config.component_model_enabled());
+        assert!(!config.wat_enabled());
         assert!(!config.allow_afunix_enabled());
 
         assert_eq!(config.run_mode(), RunMode::Interpreter);
         assert_eq!(config.max_memory_pages(), 65536);
         assert_eq!(config.max_stack_size(), 0);
+        assert_eq!(config.max_table_size(), 10_000_000);
 
         // the built defaults must be identical to a fresh runtime configuration
         let runtime_defaults = sys::Config::create().unwrap();
@@ -1180,9 +1322,14 @@ mod proposal_tests {
             runtime_defaults.annotations_enabled()
         );
         assert_eq!(
+            config.wide_arithmetic_enabled(),
+            runtime_defaults.wide_arithmetic_enabled()
+        );
+        assert_eq!(
             config.component_model_enabled(),
             runtime_defaults.component_model_enabled()
         );
+        assert_eq!(config.wat_enabled(), runtime_defaults.wat_enabled());
         assert_eq!(
             config.allow_afunix_enabled(),
             runtime_defaults.allow_afunix_enabled()
@@ -1191,41 +1338,74 @@ mod proposal_tests {
             config.max_stack_size(),
             runtime_defaults.get_max_stack_size()
         );
+        assert_eq!(
+            config.max_table_size(),
+            runtime_defaults.get_max_table_size()
+        );
     }
 
-    /// Disabling ReferenceTypes together with its dependents must not be silently ignored:
-    /// the dependents (GC, FunctionReferences) must be disabled before the dependency.
+    /// Each case lists, as bits, whether BulkMemoryOperations, ReferenceTypes, ExceptionHandling,
+    /// FunctionReferences, GC, SIMD and RelaxSIMD end up enabled.
     #[test]
-    fn test_config_disable_proposals_in_dependency_order() {
-        let config = ConfigBuilder::new(
-            CommonConfigOptions::default()
-                .gc(false)
-                .function_references(false)
-                .reference_types(false),
-        )
-        .build()
-        .unwrap();
-
-        assert!(!config.gc_enabled());
-        assert!(!config.function_references_enabled());
-        assert!(!config.reference_types_enabled());
-    }
-
-    /// While GC stays enabled, the runtime keeps its dependencies enabled.
-    #[test]
-    fn test_config_gc_keeps_dependencies_enabled() {
-        let config = ConfigBuilder::new(
-            CommonConfigOptions::default()
-                .gc(true)
-                .function_references(false)
-                .reference_types(false),
-        )
-        .build()
-        .unwrap();
-
-        assert!(config.gc_enabled());
-        assert!(config.function_references_enabled());
-        assert!(config.reference_types_enabled());
+    fn test_config_proposal_dependencies() {
+        let all = CommonConfigOptions::default();
+        let wasm1 = CommonConfigOptions::from_wasm_standard(WasmStandard::Wasm1);
+        let cases = [
+            ("bulk off", all.bulk_memory_operations(false), "0000011"),
+            ("reference types off", all.reference_types(false), "1000011"),
+            (
+                "function references off",
+                all.function_references(false),
+                "1110011",
+            ),
+            (
+                "exception handling off",
+                all.exception_handling(false),
+                "1101111",
+            ),
+            ("gc off", all.gc(false), "1111011"),
+            ("simd off", all.simd(false), "1111100"),
+            ("relaxed simd off", all.relax_simd(false), "1111110"),
+            ("gc on", wasm1.gc(true), "1101100"),
+            (
+                "function references on",
+                wasm1.function_references(true),
+                "1101000",
+            ),
+            (
+                "exception handling on",
+                wasm1.exception_handling(true),
+                "1110000",
+            ),
+            ("reference types on", wasm1.reference_types(true), "1100000"),
+            ("relaxed simd on", wasm1.relax_simd(true), "0000011"),
+            // the last call wins
+            (
+                "gc on, then off below",
+                all.gc(true).reference_types(false),
+                "1000011",
+            ),
+            (
+                "off below, then gc on",
+                all.reference_types(false).gc(true),
+                "1101111",
+            ),
+        ];
+        for (name, options, expected) in cases {
+            let config = ConfigBuilder::new(options).build().unwrap();
+            let enabled = [
+                config.bulk_memory_operations_enabled(),
+                config.reference_types_enabled(),
+                config.exception_handling_enabled(),
+                config.function_references_enabled(),
+                config.gc_enabled(),
+                config.simd_enabled(),
+                config.relax_simd_enabled(),
+            ]
+            .map(|on| if on { "1" } else { "0" })
+            .concat();
+            assert_eq!(enabled, expected, "{name}");
+        }
     }
 
     #[test]
@@ -1268,7 +1448,7 @@ mod proposal_tests {
         assert!(!config.gc_enabled());
         assert!(!config.memory64_enabled());
 
-        // WASM 3.0: matches the WasmEdge 0.18.2 defaults
+        // WASM 3.0: matches the WasmEdge 0.19.0 defaults
         let config =
             ConfigBuilder::new(CommonConfigOptions::from_wasm_standard(WasmStandard::Wasm3))
                 .build()
@@ -1320,6 +1500,10 @@ mod proposal_tests {
         assert_eq!(config.memory64_enabled(), defaults.memory64_enabled());
         assert_eq!(config.threads_enabled(), defaults.threads_enabled());
         assert_eq!(config.annotations_enabled(), defaults.annotations_enabled());
+        assert_eq!(
+            config.wide_arithmetic_enabled(),
+            defaults.wide_arithmetic_enabled()
+        );
         assert_eq!(
             config.component_model_enabled(),
             defaults.component_model_enabled()

@@ -193,7 +193,7 @@ pub fn fd_prestat_dir_name<M: Memory>(
         return Err(Errno::__WASI_ERRNO_NAMETOOLONG);
     }
     let path_buf = mem.mut_slice(path_buf_ptr, path_max_len as usize)?;
-    path_buf.clone_from_slice(&path_bytes[0..path_max_len as usize]);
+    path_buf[..path_len].copy_from_slice(path_bytes);
     Ok(())
 }
 

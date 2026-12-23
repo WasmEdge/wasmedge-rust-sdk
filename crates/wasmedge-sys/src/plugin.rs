@@ -12,6 +12,8 @@ use std::ffi::CString;
 use wasmedge_types::error::{PluginError, WasmEdgeError};
 
 /// Defines the APIs for loading plugins and check the basic information of the loaded plugins.
+///
+/// WasmEdge skips a plug-in that was built for another version of the plug-in API, and only logs that at the debug level. Loading it still succeeds, but [names](PluginManager::names) does not list it. 0.19.0 raises the version, so replace the plug-ins of older releases.
 #[derive(Debug)]
 pub struct PluginManager {}
 impl PluginManager {

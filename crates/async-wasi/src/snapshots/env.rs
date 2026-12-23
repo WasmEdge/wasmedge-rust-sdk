@@ -151,32 +151,8 @@ impl VFS {
             (new_dir_fd, new_path)
         );
 
-        let (dev0, ino0, dev1, ino1) = if old_dir_fd == new_dir_fd {
-            if let VFD::Inode { dev, ino } =
-                self.fds.get(old_dir_fd).ok_or(Errno::__WASI_ERRNO_BADF)?
-            {
-                (*dev, *ino, *dev, *ino)
-            } else {
-                return Err(Errno::__WASI_ERRNO_BADF);
-            }
-        } else if let (
-            VFD::Inode {
-                dev: dev0,
-                ino: ino0,
-            },
-            VFD::Inode {
-                dev: dev1,
-                ino: ino1,
-            },
-        ) = self
-            .fds
-            .get2_mut(old_dir_fd, new_dir_fd)
-            .ok_or(Errno::__WASI_ERRNO_BADF)?
-        {
-            (*dev0, *ino0, *dev1, *ino1)
-        } else {
-            return Err(Errno::__WASI_ERRNO_BADF);
-        };
+        let (dev0, ino0) = self.get_inode_index(old_dir_fd)?;
+        let (dev1, ino1) = self.get_inode_index(new_dir_fd)?;
 
         if dev0 != dev1 {
             return Err(Errno::__WASI_ERRNO_XDEV);

@@ -9,7 +9,7 @@ use build_standalone::*;
 
 use crate::build_paths::AsPath;
 
-const WASMEDGE_RELEASE_VERSION: &str = "0.18.2";
+const WASMEDGE_RELEASE_VERSION: &str = "0.19.0";
 const PREGENERATED_BINDINGS: &str = "bindings/wasmedge.rs";
 const REMOTE_ARCHIVES: phf::Map<&'static str, (&'static str, &'static str)> = phf_map! {
     // The key is: {os}/{arch}[/{libc}][/static]
@@ -21,14 +21,14 @@ const REMOTE_ARCHIVES: phf::Map<&'static str, (&'static str, &'static str)> = ph
     //
     // WasmEdge no longer publishes macOS x86_64 packages, so there is no "macos/x86_64" entry.
 
-    "macos/aarch64"                => ("2008e6f8f00e6341256d22571de460230ed201d6dee0e0862095bd491c9baecc", "darwin_arm64"),
-    "macos/aarch64/static"         => ("fe45a83d78406ddb962d78e0fd2b0273862e43e8feb0b64bf29b514d4f52e93b", "darwin_arm64_static"),
-    "linux/aarch64/gnu"            => ("ab34ec54254b7a923feb16316b37a2a20807b737728e955bb7e965c833aba200", "manylinux_2_28_aarch64"),
-    "linux/x86_64/gnu"             => ("1d898bc1f69f4deee18b833ee32d39e1a2461ea95660eee33eb78f70aff12fec", "manylinux_2_28_x86_64"),
-    "linux/aarch64/gnu/static"     => ("fec8079d79e5a12f76b865cf469e489f6c2d90480c80630f78fb55bd42232ff8", "debian12_aarch64_static"),
-    "linux/x86_64/gnu/static"      => ("c21865c411ba638867bd1e12d636db9acdfd3648b43cf795487d9f212065f916", "debian12_x86_64_static"),
-    "linux/aarch64/musl/static"    => ("d726f09c9a832b43f5e01a9bd321759767cdaea3028314404e8e4a24631752e1", "alpine3.23_aarch64_static"),
-    "linux/x86_64/musl/static"     => ("91055734b03c841a253e8b8c3e75d54de55e506d2ce7b199fdba361b5e6a8dc1", "alpine3.23_x86_64_static"),
+    "macos/aarch64"                => ("ff468efd15ce4851f597a9c28c58bdcfddf328afdda1f975ab1d2d06ce81d168", "darwin_arm64"),
+    "macos/aarch64/static"         => ("0fb34986b202b9a2b3126ace43a838e610709b2b577c2ab7fe88b6dd2f24b2f7", "darwin_arm64_static"),
+    "linux/aarch64/gnu"            => ("72b9171f345b0e6ba2e40563dcc8a396469468e327ac5274a638ffdb329124fb", "manylinux_2_28_aarch64"),
+    "linux/x86_64/gnu"             => ("975db8d1f126d3f86c3bcea793c497db47197b5d0f8ac8d451e9a085923ab9ee", "manylinux_2_28_x86_64"),
+    "linux/aarch64/gnu/static"     => ("9c446ddd3439d8f5873389f9e7234d599bed5605281af6664eec696ce00750d1", "debian12_aarch64_static"),
+    "linux/x86_64/gnu/static"      => ("d7b85a2d4e27e63b78f34ca1c03dff450b5174c5a1b6160d5dbdb23fb8389e7e", "debian12_x86_64_static"),
+    "linux/aarch64/musl/static"    => ("4d1a4916c16bc91282cc1f3f20fd4909f6b7513a7bda8c6b0807d700f82e6937", "alpine3.23_aarch64_static"),
+    "linux/x86_64/musl/static"     => ("1f1c8ca696a4f4689d24fa8ab183125a5347897679afc575341c8d1d323e6679", "alpine3.23_x86_64_static"),
 };
 
 lazy_static! {

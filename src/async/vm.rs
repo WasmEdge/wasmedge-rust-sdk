@@ -106,6 +106,8 @@ impl<'inst, T: ?Sized + Send + AsyncInst> Vm<'inst, T> {
     ///
     /// If fail to register the given [module](crate::Module), then an error is returned.
     ///
+    /// Since WasmEdge 0.19.0, it is not an error here if the module imports a function of an official plug-in, such as `wasi_ephemeral_nn`, that the [store](crate::Store) does not hold. Calling the function fails instead, with [HostFuncFailed](wasmedge_types::error::CoreExecutionError::HostFuncFailed).
+    ///
     pub fn register_module(
         &mut self,
         mod_name: Option<&str>,
@@ -125,13 +127,15 @@ impl<'inst, T: ?Sized + Send + AsyncInst> Vm<'inst, T> {
 
     /// Runs an exported wasm function in a (named or active) [module instance](crate::Instance).
     ///
+    /// The result is empty if `proc_exit` of WASI ends the call.
+    ///
     /// # Arguments
     ///
     /// * `mod_name` - The exported name of the module instance, which holds the target function. If `None`, then the active module is used.
     ///
     /// * `func_name` - The exported name of the target wasm function.
     ///
-    /// * `args` - The arguments to be passed to the target wasm function.
+    /// * `args` - The arguments to be passed to the target wasm function. A function reference among them must not outlive the [module instance](crate::Instance) that it comes from.
     ///
     /// # Error
     ///
@@ -175,13 +179,15 @@ impl<'inst, T: ?Sized + Send + AsyncInst> Vm<'inst, T> {
 
     /// Runs an exported wasm function in a (named or active) [module instance](crate::Instance) with a timeout setting
     ///
+    /// The result is empty if `proc_exit` of WASI ends the call.
+    ///
     /// # Arguments
     ///
     /// * `mod_name` - The exported name of the module instance, which holds the target function. If `None`, then the active module is used.
     ///
     /// * `func_name` - The exported name of the target wasm function.
     ///
-    /// * `args` - The arguments to be passed to the target wasm function.
+    /// * `args` - The arguments to be passed to the target wasm function. A function reference among them must not outlive the [module instance](crate::Instance) that it comes from.
     ///
     /// * `timeout` - The maximum execution time of the function to be run.
     ///

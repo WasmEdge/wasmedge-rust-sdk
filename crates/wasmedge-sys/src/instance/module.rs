@@ -88,6 +88,35 @@ pub trait AsInstance {
         }
     }
 
+    /// Returns the exported [table instance](crate::Table) by name, to change it.
+    ///
+    /// # Argument
+    ///
+    /// * `name` - The name of the target exported [table instance](crate::Table).
+    ///
+    /// # Error
+    ///
+    /// If fail to find the target [table instance](crate::Table), then an error is returned.
+    fn get_table_mut(&mut self, name: impl AsRef<str>) -> WasmEdgeResult<InnerRef<Table, &mut Self>>
+    where
+        Self: Sized,
+    {
+        let table_name: WasmEdgeString = name.as_ref().into();
+        let ctx =
+            unsafe { ffi::WasmEdge_ModuleInstanceFindTable(self.as_ptr(), table_name.as_raw()) };
+        match ctx.is_null() {
+            true => Err(Box::new(WasmEdgeError::Instance(
+                InstanceError::NotFoundTable(name.as_ref().to_string()),
+            ))),
+            false => {
+                let table = std::mem::ManuallyDrop::new(Table {
+                    inner: InnerTable(ctx),
+                });
+                Ok(unsafe { InnerRef::create_from_mut(table, self) })
+            }
+        }
+    }
+
     /// Returns the exported [memory instance](crate::Memory) by name.
     ///
     /// # Argument
@@ -431,8 +460,8 @@ impl<T: Sized> ImportModule<T> {
     ///
     /// This function will take over the lifetime management of `ctx`, so do not call `ffi::WasmEdge_ModuleInstanceDelete` on `ctx` after this.
     pub unsafe fn from_raw(ctx: *mut ffi::WasmEdge_ModuleInstanceContext) -> Self {
-        let wasmedge_s = WasmEdgeString::from_raw(ffi::WasmEdge_ModuleInstanceGetModuleName(ctx));
-        let name = (&wasmedge_s).into();
+        // the name belongs to the context
+        let name = ffi::WasmEdge_ModuleInstanceGetModuleName(ctx).into();
         Self {
             inner: InnerInstance(ctx),
             name,
@@ -567,7 +596,7 @@ impl WasiModule {
     ///
     /// * `envs` - The environment variables in the format `ENV_VAR_NAME=VALUE`.
     ///
-    /// * `preopens` - The directories to pre-open. The required format is `GUEST_PATH:HOST_PATH`.
+    /// * `preopens` - The directories to pre-open. The required format is `GUEST_PATH:HOST_PATH[:readonly]`, or `GUEST_PATH::HOST_PATH[::readonly]` if a path contains `:`, as a Windows drive path does. WasmEdge skips a directory that it cannot open or whose mode is not `readonly`, and only logs an error.
     ///
     /// # Error
     ///
@@ -600,7 +629,7 @@ impl WasiModule {
     ///
     /// # Errors
     ///
-    /// Returns an error if the runtime fails to create the host module.
+    /// Returns an error if the runtime fails to create the host module or refuses a descriptor.
     pub unsafe fn create_with_fds(
         args: Option<Vec<&str>>,
         envs: Option<Vec<&str>>,
@@ -609,7 +638,12 @@ impl WasiModule {
         stdout_fd: i32,
         stderr_fd: i32,
     ) -> WasmEdgeResult<Self> {
-        Self::create_impl(args, envs, preopens, Some([stdin_fd, stdout_fd, stderr_fd]))
+        let wasi = Self::create_impl(args, envs, preopens, Some([stdin_fd, stdout_fd, stderr_fd]))?;
+        // The runtime only logs that it refuses a descriptor. The module then has none at all.
+        match wasi.get_native_handler(0) {
+            Ok(_) => Ok(wasi),
+            Err(_) => Err(Box::new(WasmEdgeError::ImportObjCreate)),
+        }
     }
 
     fn create_impl(
@@ -695,13 +729,17 @@ impl WasiModule {
 
     /// Initializes the WASI host module with the given parameters.
     ///
+    /// This replaces the arguments and the environment variables of an earlier call, but not its pre-opened directories:
+    /// the guest can still use them, and a new directory that would get the descriptor of one of them is ignored.
+    /// Create a new [WasiModule] for another guest.
+    ///
     /// # Arguments
     ///
     /// * `args` - The commandline arguments. The first argument is the program name.
     ///
     /// * `envs` - The environment variables in the format `ENV_VAR_NAME=VALUE`.
     ///
-    /// * `preopens` - The directories to pre-open. The required format is `GUEST_PATH:HOST_PATH`.
+    /// * `preopens` - The directories to pre-open. The required format is `GUEST_PATH:HOST_PATH[:readonly]`, or `GUEST_PATH::HOST_PATH[::readonly]` if a path contains `:`, as a Windows drive path does. WasmEdge skips a directory that it cannot open or whose mode is not `readonly`, and only logs an error.
     pub fn init_wasi(
         &mut self,
         args: Option<Vec<&str>>,
@@ -907,6 +945,33 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn test_instance_get_table_mut() -> Result<(), Box<dyn std::error::Error>> {
+        let mut import = ImportModule::<()>::create("extern", Box::new(()))?;
+        let table = Table::create(TableType::new(RefType::FuncRef, 1, Some(10)))?;
+        import.add_table("table", table)?;
+
+        import.get_table_mut("table")?.grow(2)?;
+        assert_eq!(import.get_table("table")?.capacity(), 3);
+        assert_eq!(
+            import.get_table_mut("missing").map(|_| ()),
+            Err(Box::new(WasmEdgeError::Instance(
+                InstanceError::NotFoundTable("missing".into())
+            )))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_instance_import_module_from_raw() {
+        let import = ImportModule::create("extern", Box::new(7_i32)).unwrap();
+        let import = std::mem::ManuallyDrop::new(import);
+        // SAFETY: Nothing else owns the context, and its host data is an `i32`.
+        let import = unsafe { ImportModule::<i32>::from_raw(import.as_raw()) };
+        assert_eq!(import.name().as_deref(), Some("extern"));
+        assert_eq!(import.get_host_data(), &7);
+    }
+
     #[cfg(target_family = "unix")]
     #[test]
     fn test_instance_wasi() {
@@ -943,6 +1008,16 @@ mod tests {
             let wasi_import = result.unwrap();
             assert_eq!(wasi_import.exit_code(), 0);
         }
+    }
+
+    #[test]
+    fn test_instance_wasi_refused_descriptor() {
+        // SAFETY: The runtime checks the descriptors before it uses one, and -1 is never open.
+        let result = unsafe { WasiModule::create_with_fds(None, None, None, 0, 1, -1) };
+        assert_eq!(
+            result.unwrap_err(),
+            Box::new(WasmEdgeError::ImportObjCreate)
+        );
     }
 
     #[test]

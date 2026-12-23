@@ -750,13 +750,13 @@ fn fd_filestat_set_size(
 
     if let Some([p1, p2]) = args.get(0..2) {
         let fd = p1.to_i32();
-        let buf = p2.to_i32() as usize;
+        let size = p2.to_i64() as u64;
 
-        Ok(to_wasm_return(p::fd_filestat_get(
+        Ok(to_wasm_return(p::fd_filestat_set_size(
             data,
             &mut mem as &mut Memory,
             fd,
-            WasmPtr::from(buf),
+            size,
         )))
     } else {
         Err(CoreError::Execution(CoreExecutionError::FuncSigMismatch))
@@ -1852,7 +1852,7 @@ fn wasi_impls<'data, 'inst, 'frame, 'fut>() -> Vec<WasiFunc<'data, 'inst, 'frame
         ),
         sync_fn!(
             "clock_res_get",
-            (vec![ValType::I32, ValType::I64], vec![ValType::I32]),
+            (vec![ValType::I32, ValType::I32], vec![ValType::I32]),
             clock_res_get
         ),
         sync_fn!(
@@ -1951,7 +1951,7 @@ fn wasi_impls<'data, 'inst, 'frame, 'fut>() -> Vec<WasiFunc<'data, 'inst, 'frame
         ),
         sync_fn!(
             "fd_filestat_set_size",
-            (vec![ValType::I32, ValType::I32], vec![ValType::I32]),
+            (vec![ValType::I32, ValType::I64], vec![ValType::I32]),
             fd_filestat_set_size
         ),
         sync_fn!(
@@ -2633,6 +2633,67 @@ mod tests {
         let bufs = WasiMemory::get_iovec(&mem, iovs, 1024).map(|bufs| bufs.len());
         assert_eq!(bufs, Ok(1024));
         assert_eq!(WasiMemory::get_iovec(&mem, iovs, 1025).err(), Some(inval));
+    }
+
+    #[test]
+    fn test_async_wasi_functions_have_the_types_of_the_runtime() {
+        fn ty(instance: &impl AsInstance, name: &str) -> Option<FuncType> {
+            use crate::instance::function::AsFunc;
+            instance.get_func(name).ok()?.ty()
+        }
+
+        let module = AsyncWasiModule::create(None::<Vec<&str>>, None::<Vec<(&str, &str)>>).unwrap();
+        let runtime = crate::WasiModule::create(None, None, None).unwrap();
+        let mut names = module.as_ref().func_names().unwrap();
+        // These two are as guests import them: the runtime has no `sock_lookup_ip`, and only its
+        // `sock_recv_from_v2` returns the port.
+        names.retain(|name| name != "sock_lookup_ip" && name != "sock_recv_from");
+        names.retain(|name| ty(module.as_ref(), name) != ty(&runtime, name));
+        assert_eq!(names, [] as [&str; 0]);
+    }
+
+    #[test]
+    fn test_async_wasi_sets_the_size_of_a_file() -> Result<(), Box<dyn std::error::Error>> {
+        use async_wasi::snapshots::common::vfs::virtual_sys::DiskFileSys;
+
+        // opens the file with the rights to write it and to set its size
+        let guest = wasmedge_types::wat2wasm(
+            br#"(module
+                (import "wasi_snapshot_preview1" "path_open" (func $open
+                    (param i32 i32 i32 i32 i32 i64 i64 i32 i32) (result i32)))
+                (import "wasi_snapshot_preview1" "fd_filestat_set_size" (func $set_size
+                    (param i32 i64) (result i32)))
+                (memory (export "memory") 1)
+                (data (i32.const 0) "file")
+                (func (export "set_size") (param i64) (result i32)
+                    (call $open (i32.const 3) (i32.const 0) (i32.const 0) (i32.const 4)
+                        (i32.const 0) (i64.const 0x400040) (i64.const 0) (i32.const 0) (i32.const 8))
+                    (if (then unreachable))
+                    (call $set_size (i32.load (i32.const 8)) (local.get 0))))"#,
+        )?;
+        let dir =
+            std::env::temp_dir().join(format!("wasmedge-sys-set-size-{}", std::process::id()));
+        std::fs::create_dir(&dir)?;
+        std::fs::write(dir.join("file"), "some text")?;
+
+        let mut ctx = WasiCtx::new();
+        ctx.mount_file_sys("/", Box::new(DiskFileSys::new(dir.clone())?));
+        let mut wasi = AsyncWasiModule::create_from_wasi_context(ctx)?;
+        let mut executor = Executor::create(None, None)?;
+        let mut store = Store::create()?;
+        executor.register_import_module(&mut store, wasi.as_mut())?;
+        let module = Loader::create(None)?.from_bytes(guest)?;
+        Validator::create(None)?.validate(&module)?;
+        let mut instance = executor.register_active_module(&mut store, &module)?;
+        let mut set_size = instance.get_func_mut("set_size")?;
+        let mut sizes = vec![];
+        for size in [4, 6] {
+            let result = executor.call_func(&mut set_size, [WasmValue::from_i64(size)])?;
+            sizes.push((result[0].to_i32(), std::fs::read(dir.join("file"))?));
+        }
+        std::fs::remove_dir_all(&dir)?;
+        assert_eq!(sizes, [(0, b"some".to_vec()), (0, b"some\0\0".to_vec())]);
+        Ok(())
     }
 
     #[tokio::test]

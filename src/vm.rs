@@ -95,6 +95,8 @@ impl<'inst, T: ?Sized + SyncInst> Vm<'inst, T> {
     ///
     /// If fail to register the given [module](crate::Module), then an error is returned.
     ///
+    /// Since WasmEdge 0.19.0, it is not an error here if the module imports a function of an official plug-in, such as `wasi_ephemeral_nn`, that the [store](crate::Store) does not hold. Calling the function fails instead, with [HostFuncFailed](wasmedge_types::error::CoreExecutionError::HostFuncFailed).
+    ///
     pub fn register_module(
         &mut self,
         mod_name: Option<&str>,
@@ -114,13 +116,15 @@ impl<'inst, T: ?Sized + SyncInst> Vm<'inst, T> {
 
     /// Runs an exported wasm function in a (named or active) [module instance](crate::Instance).
     ///
+    /// The result is empty if `proc_exit` of WASI ends the call.
+    ///
     /// # Arguments
     ///
     /// * `mod_name` - The exported name of the module instance, which holds the target function. If `None`, then the active module is used.
     ///
     /// * `func_name` - The exported name of the target wasm function.
     ///
-    /// * `args` - The arguments to be passed to the target wasm function.
+    /// * `args` - The arguments to be passed to the target wasm function. A function reference among them must not outlive the [module instance](crate::Instance) that it comes from.
     ///
     /// # Error
     ///
@@ -162,13 +166,15 @@ impl<'inst, T: ?Sized + SyncInst> Vm<'inst, T> {
 
     /// Runs an exported wasm function in a (named or active) [module instance](crate::Instance) with a timeout setting
     ///
+    /// The result is empty if `proc_exit` of WASI ends the call.
+    ///
     /// # Arguments
     ///
     /// * `mod_name` - The exported name of the module instance, which holds the target function. If `None`, then the active module is used.
     ///
     /// * `func_name` - The exported name of the target wasm function.
     ///
-    /// * `args` - The arguments to be passed to the target wasm function.
+    /// * `args` - The arguments to be passed to the target wasm function. A function reference among them must not outlive the [module instance](crate::Instance) that it comes from.
     ///
     /// * `timeout` - The maximum execution time of the function to be run.
     ///
@@ -428,6 +434,140 @@ mod tests {
                 CoreExecutionError::CallStackExhausted
             )))
         );
+    }
+
+    #[test]
+    fn test_vm_missing_plugin_traps_at_the_call() {
+        use wasmedge_types::error::{
+            CoreError, CoreExecutionError, CoreInstantiationError, WasmEdgeError,
+        };
+
+        // the error, with the step that it comes from
+        let run = |import: &str| {
+            let wat = format!(
+                r#"(module (import "{import}" "f" (func $f (result i32)))
+                (func (export "run") (result i32) (call $f)))"#
+            );
+            let module = Module::from_bytes(None, wat2wasm(wat.as_bytes()).unwrap()).unwrap();
+            let mut vm =
+                Vm::new(Store::new(None, HashMap::<String, &mut dyn SyncInst>::new()).unwrap());
+            vm.register_module(None, module)
+                .map_err(|e| ("register", *e))?;
+            vm.run_func(None, "run", []).map_err(|e| ("run", *e))
+        };
+
+        // a module name of the official WASI-NN plug-in
+        assert_eq!(
+            run("wasi_ephemeral_nn").unwrap_err(),
+            (
+                "run",
+                WasmEdgeError::Core(CoreError::Execution(CoreExecutionError::HostFuncFailed))
+            )
+        );
+        assert_eq!(
+            run("env").unwrap_err(),
+            (
+                "register",
+                WasmEdgeError::Core(CoreError::Instantiation(
+                    CoreInstantiationError::UnknownImport
+                ))
+            )
+        );
+    }
+
+    #[test]
+    fn test_vm_max_table_size() {
+        use crate::config::{CommonConfigOptions, ConfigBuilder, RuntimeConfigOptions};
+
+        let run = |wat: &str, max_table_size: u64| {
+            let config = ConfigBuilder::new(CommonConfigOptions::default())
+                .with_runtime_config(RuntimeConfigOptions::default().max_table_size(max_table_size))
+                .build()
+                .unwrap();
+            let mut vm = Vm::new(
+                Store::new(Some(&config), HashMap::<String, &mut dyn SyncInst>::new()).unwrap(),
+            );
+            let wasm_bytes = wat2wasm(wat.as_bytes()).unwrap();
+            let module = Module::from_bytes(Some(&config), wasm_bytes).unwrap();
+            vm.register_module(None, module).unwrap();
+            vm.run_func(None, "run", []).unwrap()[0].to_i32()
+        };
+
+        // `table.grow` returns the old size, or -1 when the table would pass the limit
+        let grow = r#"(module (table 10 funcref) (func (export "run") (result i32)
+            (table.grow 0 (ref.null func) (i32.const 1))))"#;
+        assert_eq!(run(grow, 11), 10);
+        assert_eq!(run(grow, 10), -1);
+        // a table declared larger than the limit is cut to the limit
+        let size =
+            r#"(module (table 11 funcref) (func (export "run") (result i32) (table.size 0)))"#;
+        assert_eq!(run(size, 10), 10);
+    }
+
+    #[test]
+    fn test_vm_wide_arithmetic() {
+        use crate::config::{CommonConfigOptions, ConfigBuilder};
+        use wasmedge_types::error::{CoreError, CoreLoadError, WasmEdgeError};
+
+        // the 128-bit sum of 0xffff_ffff_ffff_ffff and 1, as its low and high halves
+        let wasm_bytes = wat2wasm(
+            br#"(module (func (export "run") (result i64 i64)
+            (i64.add128 (i64.const -1) (i64.const 0) (i64.const 1) (i64.const 0))))"#,
+        )
+        .unwrap();
+
+        // the proposal is off by default
+        assert_eq!(
+            Module::from_bytes(None, &wasm_bytes).unwrap_err(),
+            Box::new(WasmEdgeError::Core(CoreError::Load(
+                CoreLoadError::IllegalOpCode
+            )))
+        );
+
+        let config = ConfigBuilder::new(CommonConfigOptions::default().wide_arithmetic(true))
+            .build()
+            .unwrap();
+        let mut vm = Vm::new(
+            Store::new(Some(&config), HashMap::<String, &mut dyn SyncInst>::new()).unwrap(),
+        );
+        let module = Module::from_bytes(Some(&config), &wasm_bytes).unwrap();
+        vm.register_module(None, module).unwrap();
+        let returns = vm.run_func(None, "run", []).unwrap();
+        assert_eq!((returns[0].to_i64(), returns[1].to_i64()), (0, 1));
+    }
+
+    #[test]
+    fn test_vm_v128_lanes() {
+        // the lanes tell the halves apart, which a round trip through the host cannot
+        let wasm_bytes = wat2wasm(
+            br#"(module
+            (func (export "low") (param v128) (result i64) (i64x2.extract_lane 0 (local.get 0)))
+            (func (export "high") (param v128) (result i64) (i64x2.extract_lane 1 (local.get 0)))
+            (func (export "same") (param v128) (result v128) (local.get 0)))"#,
+        )
+        .unwrap();
+        let mut vm =
+            Vm::new(Store::new(None, HashMap::<String, &mut dyn SyncInst>::new()).unwrap());
+        vm.register_module(None, Module::from_bytes(None, wasm_bytes).unwrap())
+            .unwrap();
+        for val in [
+            0x0011_2233_4455_6677_8899_aabb_ccdd_eeff_i128,
+            -2,
+            i128::MIN,
+        ] {
+            assert_eq!(
+                vm.run_func(None, "low", params!(val)).unwrap()[0].to_i64(),
+                val as i64
+            );
+            assert_eq!(
+                vm.run_func(None, "high", params!(val)).unwrap()[0].to_i64(),
+                (val >> 64) as i64
+            );
+            assert_eq!(
+                vm.run_func(None, "same", params!(val)).unwrap()[0].to_v128(),
+                val
+            );
+        }
     }
 
     #[test]

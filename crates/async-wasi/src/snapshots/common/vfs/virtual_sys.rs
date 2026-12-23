@@ -352,6 +352,9 @@ impl<D: WasiVirtualDir, F: WasiVirtualFile> WasiFileSys for WasiVirtualSys<D, F>
     fn path_remove_directory(&mut self, dir_ino: Self::Index, path: &str) -> Result<(), Errno> {
         self.dir_rights.can(WASIRights::PATH_REMOVE_DIRECTORY)?;
         let inode = self.find_inode_index(dir_ino, &path)?;
+        if inode == dir_ino {
+            return Err(Errno::__WASI_ERRNO_INVAL);
+        }
         if let (Inode::Dir(dir), Inode::Dir(parent_dir)) = self
             .inodes
             .get2_mut(inode, dir_ino)
@@ -1202,6 +1205,9 @@ impl WasiFileSys for DiskFileSys {
         };
         let new_path = parent_dir.get_absolutize_path(&path)?;
         log::trace!("DiskFileSys path_remove_directory {new_path:?}");
+        if new_path == parent_dir.real_path {
+            return Err(Errno::__WASI_ERRNO_INVAL);
+        }
         std::fs::remove_dir(new_path)?;
         Ok(())
     }

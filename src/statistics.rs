@@ -56,6 +56,10 @@ impl Statistics {
 
     /// Sets the cost of instructions.
     ///
+    /// The index in the table is the number that WasmEdge gives an instruction internally, in its
+    /// `OpCode` enumeration. It can change between WasmEdge versions: 0.19.0 moved the SIMD and
+    /// atomic instructions up by 4.
+    ///
     /// # Arguments
     ///
     /// - `cost_table` specifies the slice of cost table.

@@ -60,6 +60,8 @@ impl<'inst, T: AsInstance + ?Sized> Store<'inst, T> {
     /// # Error
     ///
     /// If fail to register the given [module](crate::Module), then an error is returned.
+    ///
+    /// Since WasmEdge 0.19.0, it is not an error here if the module imports a function of an official plug-in, such as `wasi_ephemeral_nn`, that the [store](crate::Store) does not hold. Calling the function fails instead, with [HostFuncFailed](wasmedge_types::error::CoreExecutionError::HostFuncFailed).
     pub fn register_active_module(&mut self, module: &Module) -> WasmEdgeResult<Instance> {
         let Store {
             inner, executor, ..

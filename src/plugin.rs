@@ -24,7 +24,7 @@ pub struct NNPreload {
     backend: GraphEncoding,
     /// The execution target, on which the inference runs.
     target: ExecutionTarget,
-    /// The path to the model file. Note that the path is the guest path instead of the host path.
+    /// The path to the model file on the host. The plug-in opens it directly, so the file does not have to be in a preopened directory.
     path: std::path::PathBuf,
 }
 #[cfg(feature = "wasi_nn")]
@@ -40,7 +40,7 @@ impl NNPreload {
     ///
     /// * `target` - The execution target, on which the inference runs.
     ///
-    /// * `path` - The path to the model file. Note that the path is the guest path instead of the host path.
+    /// * `path` - The path to the model file on the host. The plug-in opens it directly, so the file does not have to be in a preopened directory.
     ///
     pub fn new(
         alias: impl AsRef<str>,
@@ -76,7 +76,8 @@ impl std::str::FromStr for NNPreload {
     type Err = WasmEdgeError;
 
     fn from_str(preload: &str) -> std::result::Result<Self, Self::Err> {
-        let nn_preload: Vec<&str> = preload.split(':').collect();
+        // the path is the rest, and can have colons itself, as on Windows
+        let nn_preload: Vec<&str> = preload.splitn(4, ':').collect();
         if nn_preload.len() != 4 {
             return Err(WasmEdgeError::Operation(format!(
                 "Failed to convert to NNPreload value. Invalid preload string: {}. The correct format is: 'alias:backend:target:path'",
@@ -115,6 +116,17 @@ fn test_generate_nnpreload_from_str() {
         nnpreload.path,
         std::path::PathBuf::from("llama-2-7b-chat.Q5_K_M.gguf")
     );
+
+    // valid preload string: a path with colons
+    for path in [
+        r"C:\models\llama-2-7b-chat.Q5_K_M.gguf",
+        "model.xml:model.bin",
+    ] {
+        let preload = format!("default:GGML:CPU:{path}");
+        let nnpreload = NNPreload::from_str(&preload).unwrap();
+        assert_eq!(nnpreload.path, std::path::PathBuf::from(path));
+        assert_eq!(nnpreload.to_string(), preload);
+    }
 
     // invalid preload string
     let preload = "default:CPU:GGML:llama-2-7b-chat.Q5_K_M.gguf";
@@ -249,6 +261,8 @@ impl std::str::FromStr for ExecutionTarget {
 }
 
 /// Defines the API to manage plugins.
+///
+/// WasmEdge skips a plug-in that was built for another version of the plug-in API, and only logs that at the debug level. Loading it still succeeds, but [names](PluginManager::names) does not list it. 0.19.0 raises the version, so replace the plug-ins of older releases.
 #[derive(Debug)]
 pub struct PluginManager {}
 impl PluginManager {

@@ -231,6 +231,7 @@ async fn poll_fd_timeout<M: Memory>(
             let r_event = &mut r_events[0];
             r_event.userdata = clock.userdata;
             r_event.type_ = __wasi_eventtype_t::__WASI_EVENTTYPE_CLOCK;
+            r_event.error = 0;
             mem.write_data(revents_num_ptr, 1)?;
             return Ok(());
         }
@@ -297,7 +298,7 @@ async fn poll_oneoff_impl<M: Memory>(
     revents_num_ptr: WasmPtr<__wasi_size_t>,
 ) -> Result<(), Errno> {
     if nsubscriptions == 0 {
-        return Ok(());
+        return mem.write_data(revents_num_ptr, 0);
     }
 
     let nsubscriptions = nsubscriptions as usize;
@@ -339,6 +340,7 @@ async fn poll_oneoff_impl<M: Memory>(
                 let r_event = mem.mut_data(out_ptr)?;
                 r_event.userdata = clock.userdata;
                 r_event.type_ = __wasi_eventtype_t::__WASI_EVENTTYPE_CLOCK;
+                r_event.error = 0;
                 mem.write_data(revents_num_ptr, 1)?;
                 return Ok(());
             }

@@ -43,7 +43,7 @@ impl Module {
     ///
     /// * `config` - The global configuration.
     ///
-    /// * `bytes` - The in-memory bytes to be parsed.
+    /// * `bytes` - The in-memory bytes to be parsed. They may be WAT text if the configuration turns [CommonConfigOptions::wat](crate::config::CommonConfigOptions::wat) on.
     ///
     /// # Error
     ///
@@ -199,6 +199,36 @@ mod tests {
 
         let result = Module::from_file(None, file);
         assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_module_from_wat_text() {
+        use crate::config::{CommonConfigOptions, ConfigBuilder};
+
+        let text = br#"(module (func (export "run")))"#;
+        let load_error =
+            |config: Option<&Config>, bytes: &[u8]| match *Module::from_bytes(config, bytes)
+                .unwrap_err()
+            {
+                WasmEdgeError::Core(CoreError::Load(e)) => e,
+                e => panic!("not a load error: {e}"),
+            };
+
+        // the option is off by default
+        assert_eq!(load_error(None, text), CoreLoadError::MalformedMagic);
+
+        let config = ConfigBuilder::new(CommonConfigOptions::default().wat(true))
+            .build()
+            .unwrap();
+        let module = Module::from_bytes(Some(&config), text).unwrap();
+        assert_eq!(module.count_of_exports(), 1);
+        // a binary module still loads
+        let module = Module::from_bytes(Some(&config), wat2wasm(text).unwrap()).unwrap();
+        assert_eq!(module.count_of_exports(), 1);
+        assert_eq!(
+            load_error(Some(&config), b"(module (func"),
+            CoreLoadError::WatUnexpectedToken
+        );
     }
 
     #[test]

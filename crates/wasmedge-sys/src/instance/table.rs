@@ -7,7 +7,7 @@
 
 use crate::{
     ffi::{self},
-    types::{WasmEdgeLimit, WasmValue},
+    types::{table_elem_ty, WasmEdgeLimit, WasmValue},
     utils::check,
     WasmEdgeResult,
 };
@@ -47,6 +47,36 @@ impl Table {
         }
     }
 
+    /// Creates a new [Table] that never holds more than the given number of elements.
+    ///
+    /// The table grows up to the limit or the maximum size of the type, whichever is smaller. If the
+    /// minimum size of the type is larger than the limit, the table gets the limit as its size.
+    ///
+    /// # Arguments
+    ///
+    /// - `ty` specifies the type of the new [Table].
+    ///
+    /// - `limit` specifies the maximum number of elements.
+    ///
+    /// # Error
+    ///
+    /// * If fail to create the table instance, then [WasmEdgeError::Table(TableError::Create)](wasmedge_types::error::TableError) is returned.
+    pub fn create_with_size_limit(
+        ty: wasmedge_types::TableType,
+        limit: u64,
+    ) -> WasmEdgeResult<Self> {
+        let ty: TableType = ty.into();
+        let ctx = unsafe { ffi::WasmEdge_TableInstanceCreateWithSizeLimit(ty.inner.0, limit) };
+
+        if ctx.is_null() {
+            Err(Box::new(WasmEdgeError::Table(TableError::Create)))
+        } else {
+            Ok(Table {
+                inner: InnerTable(ctx),
+            })
+        }
+    }
+
     /// Returns the [TableType](wasmedge_types::TableType) of the [Table].
     ///
     /// # Error
@@ -60,7 +90,7 @@ impl Table {
             let ty = std::mem::ManuallyDrop::new(TableType {
                 inner: InnerTableType(ty_ctx as *mut _),
             });
-            Ok((&*ty).into())
+            (&*ty).try_into()
         }
     }
 
@@ -115,7 +145,8 @@ impl Table {
 
     /// Increases the capacity of the [Table].
     ///
-    /// After growing, the new capacity must be in the range defined by `limit` when the table is created.
+    /// The new capacity must not exceed the maximum size of the type, nor the limit given to
+    /// [create_with_size_limit](Self::create_with_size_limit).
     ///
     /// # Argument
     ///
@@ -211,11 +242,9 @@ impl TableType {
         }
     }
 
-    /// Returns the element type.
-    pub(crate) fn elem_ty(&self) -> RefType {
-        let ty = unsafe { ffi::WasmEdge_TableTypeGetRefType(self.inner.0) };
-        let ty: ValType = ty.into();
-        ty.into()
+    /// Returns the element type, or `None` if [RefType] does not have it.
+    pub(crate) fn elem_ty(&self) -> Option<RefType> {
+        table_elem_ty(unsafe { ffi::WasmEdge_TableTypeGetRefType(self.inner.0) })
     }
 
     fn limit(&self) -> WasmEdgeLimit {
@@ -248,9 +277,12 @@ impl From<wasmedge_types::TableType> for TableType {
         )
     }
 }
-impl From<&TableType> for wasmedge_types::TableType {
-    fn from(ty: &TableType) -> Self {
-        ty.limit().table_type(ty.elem_ty())
+impl TryFrom<&TableType> for wasmedge_types::TableType {
+    type Error = Box<WasmEdgeError>;
+
+    fn try_from(ty: &TableType) -> WasmEdgeResult<Self> {
+        let elem_ty = ty.elem_ty().ok_or(WasmEdgeError::Table(TableError::Type))?;
+        Ok(ty.limit().table_type(elem_ty))
     }
 }
 
@@ -279,7 +311,7 @@ mod tests {
         assert!(!ty.inner.0.is_null());
 
         // check element type
-        assert_eq!(ty.elem_ty(), RefType::FuncRef);
+        assert_eq!(ty.elem_ty(), Some(RefType::FuncRef));
         // check limit
         assert_eq!(ty.min(), 10);
         assert_eq!(ty.max(), Some(20));
@@ -290,7 +322,7 @@ mod tests {
         let ty = TableType::create(RefType::ExternRef, 1, Some(max), true).unwrap();
         assert_eq!(ty.max(), Some(max));
         assert!(ty.is_64bit());
-        let ty = wasmedge_types::TableType::from(&ty);
+        let ty = wasmedge_types::TableType::try_from(&ty).unwrap();
         assert_eq!(
             ty,
             wasmedge_types::TableType::new_64bit(RefType::ExternRef, 1, Some(max))
@@ -326,6 +358,50 @@ mod tests {
         assert!(result.is_ok());
         // check capacity
         assert_eq!(table.capacity(), 15);
+    }
+
+    #[test]
+    fn test_table_create_with_size_limit() {
+        let ty = wasmedge_types::TableType::new(RefType::FuncRef, 1, Some(10));
+        let mut table = Table::create_with_size_limit(ty, 2).unwrap();
+        assert_eq!(table.capacity(), 1);
+        table.grow(1).unwrap();
+        assert_eq!(
+            table.grow(1).unwrap_err(),
+            Box::new(WasmEdgeError::Core(CoreError::Execution(
+                CoreExecutionError::TableOutOfBounds
+            )))
+        );
+        assert_eq!(table.capacity(), 2);
+
+        // a minimum larger than the limit is cut to the limit
+        let ty = wasmedge_types::TableType::new(RefType::FuncRef, 5, Some(10));
+        let table = Table::create_with_size_limit(ty, 2).unwrap();
+        assert_eq!(table.capacity(), 2);
+
+        // a larger limit does not lift the maximum of the type
+        let ty = wasmedge_types::TableType::new(RefType::FuncRef, 1, Some(2));
+        let mut table = Table::create_with_size_limit(ty, 5).unwrap();
+        table.grow(1).unwrap();
+        table.grow(1).unwrap_err();
+        assert_eq!(table.capacity(), 2);
+    }
+
+    #[test]
+    fn test_table_unsupported_type() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::{AsInstance, Executor, Loader, Store, Validator};
+
+        // the GC proposal is on by default, but RefType has no `any`
+        let wasm = wasmedge_types::wat2wasm(br#"(module (table (export "table") 1 anyref))"#)?;
+        let module = Loader::create(None)?.from_bytes(wasm)?;
+        Validator::create(None)?.validate(&module)?;
+        let mut executor = Executor::create(None, None)?;
+        let instance = executor.register_active_module(&mut Store::create()?, &module)?;
+        assert_eq!(
+            instance.get_table("table")?.ty(),
+            Err(Box::new(WasmEdgeError::Table(TableError::Type)))
+        );
+        Ok(())
     }
 
     #[test]

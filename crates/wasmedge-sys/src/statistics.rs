@@ -62,6 +62,13 @@ impl Statistics {
 
     /// Sets the cost of instructions.
     ///
+    /// The index in the table is the number that WasmEdge gives an instruction internally, in its
+    /// `OpCode` enumeration. It can change between WasmEdge versions: 0.19.0 moved the SIMD and
+    /// atomic instructions up by 4.
+    ///
+    /// An [executor](crate::Executor) with these statistics reads the table while it runs. Do not call this on another
+    /// thread during a run.
+    ///
     /// # Arguments
     ///
     /// * `cost_table` - The slice of cost table.
@@ -96,13 +103,49 @@ impl Statistics {
         self.inner.0 as *const _
     }
 }
-impl Drop for Statistics {
-    fn drop(&mut self) {
-        unsafe { ffi::WasmEdge_StatisticsDelete(self.inner.0) }
-    }
-}
 
 #[derive(Debug)]
 pub(crate) struct InnerStat(pub(crate) *mut ffi::WasmEdge_StatisticsContext);
+impl Drop for InnerStat {
+    fn drop(&mut self) {
+        unsafe { ffi::WasmEdge_StatisticsDelete(self.0) }
+    }
+}
 unsafe impl Send for InnerStat {}
 unsafe impl Sync for InnerStat {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{AsInstance, Config, Executor, Loader, Store, Validator};
+
+    #[test]
+    fn test_statistics_clone() {
+        let stat = Statistics::create().unwrap();
+        let clone = stat.clone();
+        drop(stat);
+        assert_eq!(clone.instr_count(), 0);
+    }
+
+    #[test]
+    fn test_statistics_of_an_executor() -> Result<(), Box<dyn std::error::Error>> {
+        let mut config = Config::create()?;
+        config.count_instructions(true);
+        let stat = Statistics::create()?;
+        let mut executor = Executor::create(Some(&config), Some(stat.clone()))?;
+
+        let wasm = wasmedge_types::wat2wasm(
+            br#"(module (func (export "one") (result i32) (i32.const 1)))"#,
+        )?;
+        let module = Loader::create(None)?.from_bytes(wasm)?;
+        Validator::create(None)?.validate(&module)?;
+        let mut instance = executor.register_active_module(&mut Store::create()?, &module)?;
+        let mut func = instance.get_func_mut("one")?;
+        assert_eq!(executor.call_func(&mut func, [])?[0].to_i32(), 1);
+
+        // `i32.const` and `end`
+        drop(executor);
+        assert_eq!(stat.instr_count(), 2);
+        Ok(())
+    }
+}

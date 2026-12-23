@@ -1,7 +1,7 @@
 name: Integration Tests
 
 env:
-  WASMEDGE_VERSION: "0.18.2"
+  WASMEDGE_VERSION: "0.19.0"
 
 on:
   push:

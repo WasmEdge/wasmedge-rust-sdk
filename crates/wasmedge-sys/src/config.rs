@@ -7,9 +7,9 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 
 /// Defines Config struct used to check/set the configuration options.
 ///
-/// [Config] manages the configuration options, which are used to initiate [Loader](crate::Loader), [Validator](crate::Validator), [Executor](crate::Executor), and [Compiler](crate::Compiler).
+/// [Config] manages the configuration options, which are used to initiate [Loader](crate::Loader), [Validator](crate::Validator), [Executor](crate::Executor), and `Compiler`.
 ///
-/// The configuration options are categorized into the following four groups:
+/// The configuration options are categorized into the following groups:
 ///
 /// - **WebAssembly Proposals**
 ///
@@ -64,6 +64,10 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///
 ///       Also see [Annotations Proposal](https://github.com/WebAssembly/annotations/blob/master/proposals/annotations/Overview.md).
 ///
+///     - `WideArithmetic` supports 128-bit addition and subtraction, and 64-bit multiplication with a 128-bit result.
+///
+///       Also see [Wide Arithmetic Proposal](https://github.com/WebAssembly/wide-arithmetic/blob/main/proposals/wide-arithmetic/Overview.md).
+///
 ///     - `Memory64` supports 64-bit memory indexes.
 ///
 ///       Also see [Memory64 Proposal](https://github.com/WebAssembly/memory64/blob/main/proposals/memory64/Overview.md).
@@ -80,12 +84,17 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///
 ///       Also see [Function References Proposal](https://github.com/WebAssembly/function-references/blob/master/proposals/function-references/Overview.md).
 ///
-///     - `Component` supports the WebAssembly component model. The support is experimental.
+///     - `Component` supports the WebAssembly component model. The support is experimental, and the C API of WasmEdge loads core modules only: loading a component fails even with the option on.
 ///
 ///       Also see [Component Model Proposal](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Explainer.md).
 ///
+/// - **Loading**
+///     - `wat` loads the WebAssembly text format besides the binary format. The support is experimental.
+///
 /// - **Memory Management**
 ///     - `max_memory_pages` limits the pages, of 64 KiB each, that a [Memory](crate::Memory) may hold.
+///
+///     - `max_table_size` limits the elements that a [Table](crate::Table) of a WASM module may hold.
 ///
 /// - **Runtime**
 ///     - `allow_afunix` allows the use of `AF_UNIX` sockets in the WASI socket implementation.
@@ -98,11 +107,11 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///   and generic binary.
 ///
 ///     - Compiler Optimization Levels
-///         - `O0` performs as many optimizations as possible.
+///         - `O0` disables as many optimizations as possible.
 ///         
 ///         - `O1` optimizes quickly without destroying debuggability.
 ///
-///         - `02` optimizes for fast execution as much as possible without triggering significant incremental
+///         - `O2` optimizes for fast execution as much as possible without triggering significant incremental
 ///           compile time or code size growth.
 ///
 ///         - `O3` optimizes for fast execution as much as possible.
@@ -123,7 +132,7 @@ use wasmedge_types::{CompilerOptimizationLevel, CompilerOutputFormat};
 ///     
 ///     - `interruptible` determines if AOT compiler generates interruptible binary or not.
 ///     
-///     The configuration options above are only effective to [Compiler](crate::Compiler).
+///     The configuration options above are only effective to `Compiler`.
 ///
 /// - **Runtime Statistics**
 ///     - `instr_counting` determines if measuring the count of instructions when running a compiled or pure WASM.
@@ -202,6 +211,28 @@ impl Config {
     /// Returns the stack size limit in bytes, where 0 selects the engine default.
     pub fn get_max_stack_size(&self) -> u64 {
         unsafe { ffi::WasmEdge_ConfigureGetMaxStackSize(self.inner.0) }
+    }
+
+    /// Limits the elements that a table of a WASM module may hold. By default, the limit is
+    /// 10,000,000.
+    ///
+    /// `table.grow` returns -1 instead of growing a table past the limit. A table that the module
+    /// declares larger gets the limit as its size. That is not an error by itself, but registering the
+    /// module fails with
+    /// [TableOutOfBounds](wasmedge_types::error::CoreExecutionError::TableOutOfBounds) if an active
+    /// element segment reaches past the limit. Compilers emit such a segment for indirect calls, and
+    /// it fills the whole table.
+    ///
+    /// # Argument
+    ///
+    /// * `size` - The maximum number of elements.
+    pub fn set_max_table_size(&mut self, size: u64) {
+        unsafe { ffi::WasmEdge_ConfigureSetMaxTableSize(self.inner.0, size) }
+    }
+
+    /// Returns the maximum number of elements that a table of a WASM module may hold.
+    pub fn get_max_table_size(&self) -> u64 {
+        unsafe { ffi::WasmEdge_ConfigureGetMaxTableSize(self.inner.0) }
     }
 
     /// Allows or disallows the use of `AF_UNIX` sockets in the WASI socket implementation.
@@ -339,6 +370,8 @@ impl Config {
 
     /// Enables or disables the BulkMemoryOperations option. By default, the option is enabled.
     ///
+    /// Disabling it also disables ReferenceTypes, which depends on it.
+    ///
     /// # Argument
     ///
     /// * `enable` - Whether the option turns on or not.
@@ -370,6 +403,9 @@ impl Config {
 
     /// Enables or disables the ReferenceTypes option. By default, the option is enabled.
     ///
+    /// Enabling it also enables BulkMemoryOperations, which it depends on. Disabling it also
+    /// disables FunctionReferences and ExceptionHandling, which depend on it.
+    ///
     /// # Argument
     ///
     /// * `enable` - Whether the option turns on or not.
@@ -398,6 +434,8 @@ impl Config {
 
     /// Enables or disables the SIMD option. By default, the option is enabled.
     ///
+    /// Disabling it also disables RelaxSIMD, which depends on it.
+    ///
     /// # Argument
     ///
     /// * `enable` - Whether the option turns on or not.
@@ -417,6 +455,8 @@ impl Config {
     }
 
     /// Enables or disables the RelaxSIMD option. By default, the option is enabled.
+    ///
+    /// Enabling it also enables SIMD, which it depends on.
     ///
     /// # Argument
     ///
@@ -491,6 +531,10 @@ impl Config {
 
     /// Enables or disables the Annotations option. By default, the option is disabled.
     ///
+    /// The AOT compiler does not support this proposal: compiling fails with
+    /// [InvalidAOTConfigure](wasmedge_types::error::CoreCommonError::InvalidAOTConfigure) while
+    /// the option is on.
+    ///
     /// # Argument
     ///
     /// * `enable` - Whether the option turns on or not.
@@ -511,6 +555,34 @@ impl Config {
     pub fn annotations_enabled(&self) -> bool {
         unsafe {
             ffi::WasmEdge_ConfigureHasProposal(self.inner.0, ffi::WasmEdge_Proposal_Annotations)
+        }
+    }
+
+    /// Enables or disables the WideArithmetic option. By default, the option is disabled.
+    ///
+    /// # Argument
+    ///
+    /// * `enable` - Whether the option turns on or not.
+    pub fn wide_arithmetic(&mut self, enable: bool) {
+        unsafe {
+            if enable {
+                ffi::WasmEdge_ConfigureAddProposal(
+                    self.inner.0,
+                    ffi::WasmEdge_Proposal_WideArithmetic,
+                )
+            } else {
+                ffi::WasmEdge_ConfigureRemoveProposal(
+                    self.inner.0,
+                    ffi::WasmEdge_Proposal_WideArithmetic,
+                )
+            }
+        }
+    }
+
+    /// Checks if the WideArithmetic option turns on or not.
+    pub fn wide_arithmetic_enabled(&self) -> bool {
+        unsafe {
+            ffi::WasmEdge_ConfigureHasProposal(self.inner.0, ffi::WasmEdge_Proposal_WideArithmetic)
         }
     }
 
@@ -556,9 +628,7 @@ impl Config {
 
     /// Enables or disables the GC option. By default, the option is enabled.
     ///
-    /// The GC proposal depends on the FunctionReferences and ReferenceTypes proposals: enabling
-    /// GC keeps both dependencies enabled, and disabling either dependency is ignored while GC
-    /// stays enabled.
+    /// Enabling it also enables FunctionReferences, which it depends on.
     ///
     /// # Argument
     ///
@@ -579,6 +649,8 @@ impl Config {
     }
 
     /// Enables or disables the ExceptionHandling option. By default, the option is enabled.
+    ///
+    /// Enabling it also enables ReferenceTypes, which it depends on.
     ///
     /// # Argument
     ///
@@ -611,10 +683,8 @@ impl Config {
 
     /// Enables or disables the FunctionReferences option. By default, the option is enabled.
     ///
-    /// The FunctionReferences proposal depends on the ReferenceTypes proposal: enabling
-    /// FunctionReferences keeps ReferenceTypes enabled, and disabling ReferenceTypes is ignored
-    /// while FunctionReferences stays enabled. Disabling FunctionReferences is ignored while the
-    /// GC proposal stays enabled.
+    /// Enabling it also enables ReferenceTypes, which it depends on. Disabling it also disables
+    /// GC, which depends on it.
     ///
     /// # Argument
     ///
@@ -675,7 +745,8 @@ impl Config {
 
     /// Enables or disables the Component option. By default, the option is disabled.
     ///
-    /// Notice that the WebAssembly component model support in WasmEdge is experimental.
+    /// Notice that the WebAssembly component model support in WasmEdge is experimental, and that its
+    /// C API loads core modules only: loading a component fails even with the option on.
     ///
     /// # Argument
     ///
@@ -698,6 +769,27 @@ impl Config {
         unsafe {
             ffi::WasmEdge_ConfigureHasProposal(self.inner.0, ffi::WasmEdge_Proposal_Component)
         }
+    }
+
+    /// Enables or disables loading the WebAssembly text format. By default, the option is disabled.
+    ///
+    /// When it is on, [Loader::from_bytes](crate::Loader::from_bytes) and
+    /// `Compiler::compile_from_bytes` take WAT text as well as WASM binaries.
+    /// [Loader::from_file](crate::Loader::from_file) reads `.wat` files without it.
+    ///
+    /// Notice that the WAT support in WasmEdge is experimental. A WasmEdge library built without
+    /// it ignores the option.
+    ///
+    /// # Argument
+    ///
+    /// * `enable` - Whether the option turns on or not.
+    pub fn wat(&mut self, enable: bool) {
+        unsafe { ffi::WasmEdge_ConfigureSetEnableWAT(self.inner.0, enable) }
+    }
+
+    /// Checks if loading the WebAssembly text format turns on or not.
+    pub fn wat_enabled(&self) -> bool {
+        unsafe { ffi::WasmEdge_ConfigureIsEnableWAT(self.inner.0) }
     }
 
     /// Resets the enabled proposals to the preset of the given WebAssembly standard.
@@ -963,6 +1055,7 @@ mod tests {
         // Note: multi_memories is enabled by default in WasmEdge 0.16.1+
         assert!(config.multi_memories_enabled());
         assert!(!config.annotations_enabled());
+        assert!(!config.wide_arithmetic_enabled());
         assert!(config.bulk_memory_operations_enabled());
         // Note: exception_handling is enabled by default in WasmEdge 0.16.1+
         assert!(config.exception_handling_enabled());
@@ -986,6 +1079,7 @@ mod tests {
         // Note: gc is enabled by default in WasmEdge 0.16.1+
         assert!(config.gc_enabled());
         assert!(!config.component_model_enabled());
+        assert!(!config.wat_enabled());
         assert!(!config.allow_afunix_enabled());
         assert!(!config.is_cost_measuring());
         #[cfg(feature = "aot")]
@@ -997,6 +1091,7 @@ mod tests {
         assert!(!config.is_time_measuring());
         assert_eq!(config.get_max_memory_pages(), 65536);
         assert_eq!(config.get_max_stack_size(), 0);
+        assert_eq!(config.get_max_table_size(), 10_000_000);
         #[cfg(feature = "aot")]
         assert_eq!(
             config.get_aot_optimization_level(),
@@ -1015,6 +1110,7 @@ mod tests {
         // set options
         config.multi_memories(true);
         config.annotations(true);
+        config.wide_arithmetic(true);
         config.bulk_memory_operations(false);
         config.exception_handling(true);
         config.memory64(true);
@@ -1042,17 +1138,18 @@ mod tests {
         // check new settings
         assert!(config.multi_memories_enabled());
         assert!(config.annotations_enabled());
-        assert!(!config.bulk_memory_operations_enabled());
-        assert!(config.exception_handling_enabled());
-        // Note: function_references is enabled by default in WasmEdge 0.16.1+
-        assert!(config.function_references_enabled());
+        assert!(config.wide_arithmetic_enabled());
+        // exception_handling(true) turned bulk_memory_operations back on, and then
+        // reference_types(false) turned off what depends on it
+        assert!(config.bulk_memory_operations_enabled());
+        assert!(!config.exception_handling_enabled());
+        assert!(!config.function_references_enabled());
         assert!(config.memory64_enabled());
         assert!(!config.multi_value_enabled());
         assert!(!config.mutable_globals_enabled());
         assert!(!config.non_trap_conversions_enabled());
         assert!(!config.sign_extension_operators_enabled());
-        // Note: reference_types stays enabled in WasmEdge 0.16.1+ because GC requires it
-        assert!(config.reference_types_enabled());
+        assert!(!config.reference_types_enabled());
         assert!(!config.simd_enabled());
         assert!(!config.relax_simd_enabled());
         assert!(!config.extended_const_enabled());
@@ -1084,9 +1181,9 @@ mod tests {
         assert!(config.function_references_enabled());
         assert!(config.reference_types_enabled());
 
+        // Disabling it leaves reference_types enabled.
         config.function_references(false);
-        // Note: function_references is enabled by default in WasmEdge 0.16.1+
-        assert!(config.function_references_enabled());
+        assert!(!config.function_references_enabled());
         assert!(config.reference_types_enabled());
 
         // check gc
@@ -1113,6 +1210,14 @@ mod tests {
         assert_eq!(config.get_max_stack_size(), 1 << 20);
         config.set_max_stack_size(u64::MAX);
         assert_eq!(config.get_max_stack_size(), u64::MAX);
+
+        // load the WAT text format
+        config.wat(true);
+        assert!(config.wat_enabled());
+
+        // set the table size limit, up to the u64 that memory64 needs
+        config.set_max_table_size(1 << 32);
+        assert_eq!(config.get_max_table_size(), 1 << 32);
         #[cfg(feature = "aot")]
         config.set_aot_optimization_level(CompilerOptimizationLevel::Oz);
         #[cfg(feature = "aot")]
@@ -1193,6 +1298,7 @@ mod tests {
         assert!(config.exception_handling_enabled());
         assert!(config.memory64_enabled());
         assert!(!config.annotations_enabled());
+        assert!(!config.wide_arithmetic_enabled());
         assert!(!config.threads_enabled());
         assert!(!config.component_model_enabled());
 
@@ -1270,18 +1376,17 @@ mod tests {
             // check new settings
             assert!(config.multi_memories_enabled());
             assert!(config.annotations_enabled());
-            assert!(!config.bulk_memory_operations_enabled());
-            assert!(config.exception_handling_enabled());
-            // Note: function_references is enabled by default in WasmEdge 0.16.1+
-            assert!(config.function_references_enabled());
+            // exception_handling(true) turned bulk_memory_operations back on, and then
+            // reference_types(false) turned off what depends on it
+            assert!(config.bulk_memory_operations_enabled());
+            assert!(!config.exception_handling_enabled());
+            assert!(!config.function_references_enabled());
             assert!(config.memory64_enabled());
-            // Note: reference_types stays enabled in WasmEdge 0.16.1+ because GC requires it
-            assert!(config.reference_types_enabled());
+            assert!(!config.reference_types_enabled());
             assert!(!config.simd_enabled());
             assert!(config.tail_call_enabled());
             assert!(config.threads_enabled());
-            // Note: gc is enabled by default in WasmEdge 0.16.1+
-            assert!(config.gc_enabled());
+            assert!(!config.gc_enabled());
             assert!(config.is_cost_measuring());
             #[cfg(feature = "aot")]
             assert!(config.dump_ir_enabled());

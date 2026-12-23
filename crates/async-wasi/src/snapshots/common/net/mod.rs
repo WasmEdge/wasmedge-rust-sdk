@@ -140,9 +140,9 @@ impl Subscription {
                 match clock.id {
                     CLOCKID_REALTIME | CLOCKID_MONOTONIC => {
                         if clock.flags == 1 {
-                            if let Some(ddl) = std::time::UNIX_EPOCH
-                                .checked_add(Duration::from_nanos(clock.timeout + clock.precision))
-                            {
+                            if let Some(ddl) = std::time::UNIX_EPOCH.checked_add(
+                                Duration::from_nanos(clock.timeout.saturating_add(clock.precision)),
+                            ) {
                                 Ok(Subscription::RealClock(SubscriptionClock {
                                     timeout: Some(ddl),
                                     userdata,
@@ -155,14 +155,9 @@ impl Subscription {
                                     err: Some(Errno::__WASI_ERRNO_INVAL),
                                 }))
                             }
-                        } else if clock.timeout == 0 {
-                            Ok(Subscription::RealClock(SubscriptionClock {
-                                timeout: None,
-                                userdata,
-                                err: None,
-                            }))
                         } else {
-                            let duration = Duration::from_nanos(clock.timeout + clock.precision);
+                            let duration =
+                                Duration::from_nanos(clock.timeout.saturating_add(clock.precision));
 
                             let timeout = std::time::SystemTime::now().checked_add(duration);
 

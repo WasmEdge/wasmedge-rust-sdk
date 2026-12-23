@@ -352,20 +352,20 @@ impl AsyncWasiSocket {
 
         log::trace!("accept nonblocking={}", self.state.nonblocking);
 
-        let (cs, _) = if self.state.nonblocking {
-            let s = self
-                .inner
-                .get_async_socket()?
-                .async_io(Interest::READABLE, |s| s.accept());
-            tokio::time::timeout(std::time::Duration::from_millis(50), s)
+        let accept = self
+            .inner
+            .get_async_socket()?
+            .async_io(Interest::READABLE, |s| s.accept());
+        let timeout = match (self.state.nonblocking, self.state.so_recv_timeout) {
+            (true, None) => Some(Duration::from_millis(50)),
+            (_, timeout) => timeout,
+        };
+        let (cs, _) = match timeout {
+            Some(timeout) => tokio::time::timeout(timeout, accept)
                 .await
-                .map_err(|_| io::Error::from(io::ErrorKind::WouldBlock))?
-        } else {
-            self.inner
-                .get_async_socket()?
-                .async_io(Interest::READABLE, |s| s.accept())
-                .await
-        }?;
+                .map_err(|_| io::Error::from(io::ErrorKind::WouldBlock))??,
+            None => accept.await?,
+        };
 
         cs.set_nonblocking(true)?;
         new_state.peer_addr = cs.peer_addr().ok().and_then(|addr| addr.as_socket());
@@ -717,7 +717,6 @@ impl AsyncWasiSocket {
 
     pub fn set_so_recv_timeout(&mut self, timeout: Option<Duration>) -> io::Result<()> {
         self.state.so_recv_timeout = timeout;
-        self.state.nonblocking = true;
         Ok(())
     }
 
@@ -727,7 +726,6 @@ impl AsyncWasiSocket {
 
     pub fn set_so_send_timeout(&mut self, timeout: Option<Duration>) -> io::Result<()> {
         self.state.so_send_timeout = timeout;
-        self.state.nonblocking = true;
         Ok(())
     }
 

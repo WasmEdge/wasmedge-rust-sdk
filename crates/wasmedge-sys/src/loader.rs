@@ -114,7 +114,7 @@ impl Loader {
     /// let module = loader.from_bytes(&bytes)?;
     /// ```
     ///
-    /// Note that the text format is not accepted:
+    /// Note that the text format is not accepted unless [Config::wat](crate::Config::wat) is on:
     ///
     /// ```ignore
     /// assert!(loader.from_bytes(b"(module)").is_err());
