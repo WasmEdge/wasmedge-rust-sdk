@@ -230,18 +230,14 @@ impl<'inst, T: ?Sized + SyncInst> Vm<'inst, T> {
 
     /// Returns a reference to the active [module instance](crate::Instance) from this vm.
     ///
-    /// # Error
-    ///
-    /// If fail to get the reference to the active module instance, then an error is returned.
+    /// Returns `None` if there is no active module instance.
     pub fn active_module(&self) -> Option<&Instance> {
         self.active_instance.as_ref()
     }
 
     /// Returns a mutable reference to the active [module instance](crate::Instance) from this vm.
     ///
-    /// # Error
-    ///
-    /// If fail to get the mutable reference to the active module instance, then an error is returned.
+    /// Returns `None` if there is no active module instance.
     pub fn active_module_mut(&mut self) -> Option<&mut Instance> {
         self.active_instance.as_mut()
     }
